@@ -190,7 +190,7 @@ private fun ConversationScreen(name: String, onBack: () -> Unit) {
             ) {
                 item {
                     Text(
-                        "الرسائل مشفرة وآمنة — واجهة تجريبية",
+                        "محادثة تجريبية — لم يتم تفعيل التشفير أو الإرسال الشبكي بعد",
                         Modifier.fillMaxWidth().padding(bottom = 12.dp),
                         color = Color.DarkGray,
                         fontSize = 11.sp
@@ -244,7 +244,7 @@ private fun ConversationScreen(name: String, onBack: () -> Unit) {
                 },
                 enabled = message.isNotBlank()
             ) {
-                Icon(Icons.Default.Send, "إرسال محلي تجريبي", tint = BrandGreen)
+                Icon(Icons.Default.Send, "إرسال تجريبي محلي", tint = BrandGreen)
             }
         }
     }

@@ -50,6 +50,7 @@ class LocalMessageRepositoryTest {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repository.saveText("chat-1", "   ") }
         }
+        Unit
     }
 
     @Test

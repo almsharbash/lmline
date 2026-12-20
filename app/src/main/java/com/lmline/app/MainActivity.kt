@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-private val BrandGreen = Color(0xFF075E54)
+private val BrandBlue = LMLinePalette.primary
 private val ChatText = Color(0xFF202124)
 private data class Chat(val name: String, val preview: String, val time: String, val unread: Int = 0)
 
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = BrandGreen, secondary = Color(0xFF25D366))) {
+            LMLineTheme {
                 val repository = remember {
                     RoomLocalMessageRepository(LMLineDatabase.getInstance(this@MainActivity).messageDao())
                 }
@@ -74,7 +74,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
     } else {
         Column(Modifier.fillMaxSize().background(Color.White)) {
             Row(
-                Modifier.fillMaxWidth().background(BrandGreen).padding(horizontal = 16.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().background(BrandBlue).padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -88,7 +88,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
                     Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White)
                 }
             }
-            Row(Modifier.fillMaxWidth().background(BrandGreen)) {
+            Row(Modifier.fillMaxWidth().background(BrandBlue)) {
                 listOf("المحادثات", "الحالة", "المكالمات").forEachIndexed { index, label ->
                     Column(
                         Modifier.weight(1f).clickable { tab = index }.padding(vertical = 12.dp),
@@ -108,8 +108,8 @@ private fun LMLineApp(repository: LocalMessageRepository) {
                             Modifier.fillMaxWidth().clickable { selected = chat.name }.padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE1E8E5)), contentAlignment = Alignment.Center) {
-                                Text(chat.name.take(1), color = BrandGreen, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE5EEFC)), contentAlignment = Alignment.Center) {
+                                Text(chat.name.take(1), color = BrandBlue, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.width(13.dp))
                             Column(Modifier.weight(1f)) {
@@ -121,7 +121,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
                                 Text(chat.time, color = Color.Gray, fontSize = 11.sp)
                                 if (chat.unread > 0) {
                                     Spacer(Modifier.height(5.dp))
-                                    Box(Modifier.clip(CircleShape).background(Color(0xFF25D366)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                                    Box(Modifier.clip(CircleShape).background(LMLinePalette.accent).padding(horizontal = 7.dp, vertical = 3.dp)) {
                                         Text(chat.unread.toString(), color = Color.White, fontSize = 11.sp)
                                     }
                                 }
@@ -160,9 +160,9 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFECE5DD))) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFEAF1FC))) {
         Row(
-            Modifier.fillMaxWidth().background(BrandGreen).padding(horizontal = 4.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().background(BrandBlue).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
@@ -213,7 +213,7 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
                     ) {
                         Column(
                             Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFFD9FDD3)).padding(9.dp)
+                                .background(Color(0xFFDCEBFF)).padding(9.dp)
                         ) {
                             if (item.attachmentUri != null) {
                                 AsyncImage(
@@ -231,11 +231,11 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
         }
 
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFFF7F7F7)).padding(7.dp),
+            Modifier.fillMaxWidth().background(Color(0xFFF5F8FE)).padding(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) {
-                Icon(Icons.Default.AttachFile, "إرفاق صورة من المعرض", tint = BrandGreen)
+                Icon(Icons.Default.AttachFile, "إرفاق صورة من المعرض", tint = BrandBlue)
             }
             OutlinedTextField(
                 value = message,
@@ -255,7 +255,7 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
                 },
                 enabled = message.isNotBlank()
             ) {
-                Icon(Icons.Default.Send, "حفظ الرسالة محلياً (غير مرسلة عبر الشبكة)", tint = BrandGreen)
+                Icon(Icons.Default.Send, "حفظ الرسالة محلياً (غير مرسلة عبر الشبكة)", tint = BrandBlue)
             }
         }
     }

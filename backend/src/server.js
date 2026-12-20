@@ -44,22 +44,40 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
 
   app.post('/api/v1/conversations', async (request, reply) => {
     const { id, kind = 'direct', title = null, memberIds = [] } = request.body ?? {};
-    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || !['direct', 'group'].includes(kind) ||
+    if (typeof id !== 'string' || !UUID_RE.test(id) || !['direct', 'group'].includes(kind) ||
         !Array.isArray(memberIds) || memberIds.length > 99 ||
-        memberIds.some(value => typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value)) ||
+        memberIds.some(value => typeof value !== 'string' || !UUID_RE.test(value)) ||
         (title !== null && (typeof title !== 'string' || title.length > 120))) {
       return reply.code(400).send({ error: { code: 'INVALID_INPUT', message: 'Invalid conversation data' } });
     }
+
+    const members = [...new Set([request.userId, ...memberIds])];
+    if (kind === 'direct' && members.length !== 2) {
+      return reply.code(400).send({ error: { code: 'INVALID_MEMBERS', message: 'A direct conversation must contain exactly two distinct users' } });
+    }
+    if (kind === 'group' && members.length < 2) {
+      return reply.code(400).send({ error: { code: 'INVALID_MEMBERS', message: 'A group must contain at least two distinct users' } });
+    }
+
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // Only the authenticated identity may be provisioned here. Other members
+      // must already exist through the trusted account-provisioning flow.
       await client.query('INSERT INTO app_users (id) VALUES ($1) ON CONFLICT DO NOTHING', [request.userId]);
+      const existing = await client.query(
+        'SELECT id FROM app_users WHERE id = ANY($1::uuid[])',
+        [members]
+      );
+      if (existing.rowCount !== members.length) {
+        await client.query('ROLLBACK');
+        return reply.code(404).send({ error: { code: 'MEMBER_NOT_FOUND', message: 'One or more members do not have an existing account' } });
+      }
+
       const result = await client.query(
         'INSERT INTO conversations (id, kind, title, created_by) VALUES ($1,$2,$3,$4) RETURNING id, kind, title',
         [id, kind, title, request.userId]);
-      const members = [...new Set([request.userId, ...memberIds])];
       for (const userId of members) {
-        await client.query('INSERT INTO app_users (id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
         await client.query(
           'INSERT INTO conversation_members (conversation_id, user_id, role) VALUES ($1,$2,$3)',
           [id, userId, userId === request.userId ? 'owner' : 'member']);
@@ -89,7 +107,7 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
 
   app.post('/api/v1/conversations/:id/messages', async (request, reply) => {
     const { clientMessageId, body } = request.body ?? {};
-    if (typeof clientMessageId !== 'string' || !/^[0-9a-f-]{36}$/i.test(clientMessageId) ||
+    if (typeof clientMessageId !== 'string' || !UUID_RE.test(clientMessageId) ||
         typeof body !== 'string' || !body.trim() || body.length > 10000) {
       return reply.code(400).send({ error: { code: 'INVALID_INPUT', message: 'A UUID clientMessageId and message body (1-10000 characters) are required' } });
     }

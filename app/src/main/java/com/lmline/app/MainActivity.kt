@@ -146,13 +146,14 @@ private fun ConversationScreen(name: String, database: LMLineDatabase, onBack: (
     var backgroundUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val messages by database.messageDao().observeForChat(name).collectAsState(initial = emptyList())
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) backgroundUri = uri
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching { androidx.compose.ui.platform.LocalContext.current.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             scope.launch { database.messageDao().insert(LocalMessageEntity(chatId = name, text = "", attachmentUri = uri.toString())) }
         }
     }

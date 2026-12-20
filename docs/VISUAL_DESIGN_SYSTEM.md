@@ -5,8 +5,9 @@ LM Line should feel like a premium, calm, fast messaging product. It may offer t
 
 ## Art direction
 - Brand character: confident, modern, warm and human; avoid copying WhatsApp's exact layout, iconography or brand treatment.
-- Primary theme: deep midnight/graphite surfaces with a vivid emerald-teal accent and restrained mint highlights.
-- Secondary theme: clean warm-white surfaces with the same brand accent.
+- Primary brand identity: signature blue, led by vivid royal blue (#1463D8) and electric blue (#2F9BFF), supported by deep midnight navy (#071A35).
+- Light surfaces: clean blue-tinted white (#F5F8FE) and white cards; dark surfaces will use midnight navy with accessible blue highlights.
+- Blue is the persistent brand signature across the app icon, navigation, primary actions, selected states and key interaction feedback. Avoid green as a brand or primary action color.
 - Use subtle gradients only for hero surfaces and calls; keep message reading areas quiet and high contrast.
 - Rounded but disciplined geometry: 18–24 dp cards, 14–18 dp message bubbles, circular avatars, consistent 8 dp spacing scale.
 - Typography: clear Arabic-first type scale, balanced Arabic/Latin fallback, readable body sizes, strong hierarchy and correct RTL mirroring.

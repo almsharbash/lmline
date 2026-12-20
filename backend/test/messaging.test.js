@@ -18,8 +18,10 @@ let userB;
 before(async () => {
   assert.ok(process.env.DATABASE_URL, 'DATABASE_URL is required for integration tests');
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  const migration = await readFile(new URL('../db/migrations/001_initial.sql', import.meta.url), 'utf8');
-  await pool.query(migration);
+  const initialMigration = await readFile(new URL('../db/migrations/001_initial.sql', import.meta.url), 'utf8');
+  const profileMigration = await readFile(new URL('../db/migrations/002_user_profiles.sql', import.meta.url), 'utf8');
+  await pool.query(initialMigration);
+  await pool.query(profileMigration);
   app = await buildServer({ pool, secret });
   userA = randomUUID();
   userB = randomUUID();
@@ -54,6 +56,52 @@ test('rejects missing and invalid access tokens', async () => {
     headers: { authorization: `Bearer ${malformedSubject}` }
   });
   assert.equal(malformed.statusCode, 401);
+});
+
+test('authenticated users can read and update only their own profile', async () => {
+  const initial = await app.inject({
+    method: 'GET', url: '/api/v1/me',
+    headers: { authorization: `Bearer ${tokenA}` }
+  });
+  assert.equal(initial.statusCode, 200);
+  assert.equal(initial.json().profile.id, userA);
+  assert.equal(initial.json().profile.displayName, '');
+  assert.equal(initial.json().profile.about, '');
+
+  const updated = await app.inject({
+    method: 'PATCH', url: '/api/v1/me',
+    headers: { authorization: `Bearer ${tokenA}` },
+    payload: { displayName: 'Yaser', about: 'Hello from LM Line' }
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().profile.displayName, 'Yaser');
+  assert.equal(updated.json().profile.about, 'Hello from LM Line');
+
+  const other = await app.inject({
+    method: 'GET', url: '/api/v1/me',
+    headers: { authorization: `Bearer ${tokenB}` }
+  });
+  assert.equal(other.statusCode, 200);
+  assert.equal(other.json().profile.id, userB);
+  assert.equal(other.json().profile.displayName, '');
+});
+
+test('profile update rejects unknown fields and overlong values', async () => {
+  const unknown = await app.inject({
+    method: 'PATCH', url: '/api/v1/me',
+    headers: { authorization: `Bearer ${tokenA}` },
+    payload: { role: 'admin' }
+  });
+  assert.equal(unknown.statusCode, 400);
+  assert.equal(unknown.json().error.code, 'INVALID_FIELDS');
+
+  const tooLong = await app.inject({
+    method: 'PATCH', url: '/api/v1/me',
+    headers: { authorization: `Bearer ${tokenA}` },
+    payload: { displayName: 'x'.repeat(61) }
+  });
+  assert.equal(tooLong.statusCode, 400);
+  assert.equal(tooLong.json().error.code, 'INVALID_PROFILE');
 });
 
 test('conversation creation rejects members without an existing account', async () => {

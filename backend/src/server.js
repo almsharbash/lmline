@@ -5,6 +5,7 @@ import { jwtVerify } from 'jose';
 import { randomUUID } from 'node:crypto';
 
 const { Pool } = pg;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function buildServer({ pool, secret, logger = false } = {}) {
   if (!pool) throw new Error('A PostgreSQL pool is required');
@@ -20,7 +21,7 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
     if (!value?.startsWith('Bearer ')) return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Bearer token required' } });
     try {
       const { payload } = await jwtVerify(value.slice(7), new TextEncoder().encode(secret), { algorithms: ['HS256'] });
-      if (typeof payload.sub !== 'string') throw new Error('Missing subject');
+      if (typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub)) throw new Error('Invalid subject');
       request.userId = payload.sub;
     } catch {
       return reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'Token is invalid or expired' } });
@@ -123,24 +124,28 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
   });
 
   app.get('/api/v1/realtime', { websocket: true }, (socket, request) => {
+    let closed = false;
+    socket.on('close', () => {
+      closed = true;
+      for (const [conversationId, set] of listeners) {
+        set.delete(socket);
+        if (set.size === 0) listeners.delete(conversationId);
+      }
+    });
+
     const token = request.headers.authorization?.replace(/^Bearer /, '');
     if (!token) { socket.close(4401, 'Unauthorized'); return; }
     jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ['HS256'] })
       .then(async ({ payload }) => {
-        if (typeof payload.sub !== 'string') throw new Error('Invalid subject');
+        if (typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub)) throw new Error('Invalid subject');
         const rows = await pool.query('SELECT conversation_id FROM conversation_members WHERE user_id=$1', [payload.sub]);
+        if (closed) return;
         for (const row of rows.rows) {
           const set = listeners.get(row.conversation_id) ?? new Set();
           set.add(socket); listeners.set(row.conversation_id, set);
         }
-        socket.on('close', () => {
-          for (const [conversationId, set] of listeners) {
-            set.delete(socket);
-            if (set.size === 0) listeners.delete(conversationId);
-          }
-        });
       })
-      .catch(() => socket.close(4401, 'Unauthorized'));
+      .catch(() => { if (!closed) socket.close(4401, 'Unauthorized'); });
   });
 
   app.addHook('onClose', async () => { if (pool.end) await pool.end(); });

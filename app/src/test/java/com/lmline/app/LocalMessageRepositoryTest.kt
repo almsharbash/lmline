@@ -2,7 +2,9 @@ package com.lmline.app
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -20,7 +22,7 @@ class LocalMessageRepositoryTest {
         }
 
         override fun observeForChat(chatId: String): Flow<List<LocalMessageEntity>> =
-            MutableStateFlow(state.value.filter { it.chatId == chatId })
+            state.map { messages -> messages.filter { it.chatId == chatId } }
 
         override suspend fun deleteForChat(chatId: String) {
             state.value = state.value.filterNot { it.chatId == chatId }

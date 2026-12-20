@@ -76,4 +76,16 @@ class LocalMessageRepositoryTest {
         assertEquals(listOf("chat-2"), dao.allMessages().map { it.chatId })
         assertNull(dao.allMessages().firstOrNull { it.chatId == "chat-1" })
     }
+    @Test
+    fun observeMessagesIsScopedToRequestedChat() = runBlocking {
+        val dao = FakeMessageDao()
+        val repository = RoomLocalMessageRepository(dao)
+        repository.saveText("chat-1", "first")
+        repository.saveText("chat-2", "second")
+
+        val observed = repository.observeMessages("chat-1").first()
+
+        assertEquals(listOf("first"), observed.map { it.text })
+    }
+
 }

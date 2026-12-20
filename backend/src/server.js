@@ -34,6 +34,50 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
     catch { return reply.code(503).send({ status: 'not_ready' }); }
   });
 
+  app.get('/api/v1/me', async (request, reply) => {
+    const result = await pool.query(
+      `SELECT id, display_name AS "displayName", about,
+              created_at AS "createdAt", updated_at AS "updatedAt"
+         FROM app_users WHERE id=$1`,
+      [request.userId]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: { code: 'ACCOUNT_NOT_FOUND', message: 'Account does not exist' } });
+    return { profile: result.rows[0] };
+  });
+
+  app.patch('/api/v1/me', async (request, reply) => {
+    const body = request.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return reply.code(400).send({ error: { code: 'INVALID_INPUT', message: 'A profile object is required' } });
+    }
+    const keys = Object.keys(body);
+    if (!keys.length || keys.some(key => !['displayName', 'about'].includes(key))) {
+      return reply.code(400).send({ error: { code: 'INVALID_FIELDS', message: 'Only displayName and about can be updated' } });
+    }
+    const displayName = body.displayName;
+    const about = body.about;
+    if ((Object.hasOwn(body, 'displayName') &&
+          (typeof displayName !== 'string' || displayName.trim().length > 60)) ||
+        (Object.hasOwn(body, 'about') &&
+          (typeof about !== 'string' || about.length > 280))) {
+      return reply.code(400).send({ error: { code: 'INVALID_PROFILE', message: 'Display name must be at most 60 characters and about at most 280 characters' } });
+    }
+
+    const result = await pool.query(
+      `UPDATE app_users
+          SET display_name = CASE WHEN $2::boolean THEN $3 ELSE display_name END,
+              about = CASE WHEN $4::boolean THEN $5 ELSE about END,
+              updated_at = now()
+        WHERE id = $1
+        RETURNING id, display_name AS "displayName", about,
+                  created_at AS "createdAt", updated_at AS "updatedAt"`,
+      [request.userId, Object.hasOwn(body, 'displayName'), displayName?.trim() ?? '',
+       Object.hasOwn(body, 'about'), about ?? '']
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: { code: 'ACCOUNT_NOT_FOUND', message: 'Account does not exist' } });
+    return { profile: result.rows[0] };
+  });
+
   app.get('/api/v1/conversations', async (request) => {
     const result = await pool.query(
       `SELECT c.id, c.kind, c.title, c.created_at AS "createdAt"

@@ -1,0 +1,143 @@
+import Fastify from 'fastify';
+import websocket from '@fastify/websocket';
+import pg from 'pg';
+import { jwtVerify } from 'jose';
+import { randomUUID } from 'node:crypto';
+
+const { Pool } = pg;
+const app = Fastify({ logger: true, bodyLimit: 32 * 1024 });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const secret = process.env.JWT_SECRET;
+const listeners = new Map();
+
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
+if (!secret || Buffer.byteLength(secret) < 32) throw new Error('JWT_SECRET must contain at least 32 bytes');
+
+await app.register(websocket);
+
+app.decorateRequest('userId', null);
+app.addHook('preHandler', async (request, reply) => {
+  if (request.url === '/health' || request.url === '/ready') return;
+  const value = request.headers.authorization;
+  if (!value?.startsWith('Bearer ')) return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Bearer token required' } });
+  try {
+    const { payload } = await jwtVerify(value.slice(7), new TextEncoder().encode(secret), { algorithms: ['HS256'] });
+    if (typeof payload.sub !== 'string') throw new Error('Missing subject');
+    request.userId = payload.sub;
+  } catch {
+    return reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'Token is invalid or expired' } });
+  }
+});
+
+app.get('/health', async () => ({ status: 'ok', service: 'lm-line-api' }));
+app.get('/ready', async (_request, reply) => {
+  try { await pool.query('SELECT 1'); return { status: 'ready' }; }
+  catch { return reply.code(503).send({ status: 'not_ready' }); }
+});
+
+app.get('/api/v1/conversations', async (request) => {
+  const result = await pool.query(
+    `SELECT c.id, c.kind, c.title, c.created_at AS "createdAt"
+       FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id
+      WHERE m.user_id = $1 ORDER BY c.created_at DESC LIMIT 100`, [request.userId]);
+  return { items: result.rows };
+});
+
+app.post('/api/v1/conversations', async (request, reply) => {
+  const { id, kind = 'direct', title = null, memberIds = [] } = request.body ?? {};
+  if (!id || !['direct', 'group'].includes(kind) || !Array.isArray(memberIds) || memberIds.length > 99)
+    return reply.code(400).send({ error: { code: 'INVALID_INPUT', message: 'Invalid conversation data' } });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('INSERT INTO app_users (id) VALUES ($1) ON CONFLICT DO NOTHING', [request.userId]);
+    const result = await client.query(
+      'INSERT INTO conversations (id, kind, title, created_by) VALUES ($1,$2,$3,$4) RETURNING id, kind, title',
+      [id, kind, title, request.userId]);
+    const members = [...new Set([request.userId, ...memberIds])];
+    for (const userId of members) {
+      await client.query('INSERT INTO app_users (id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+      await client.query(
+        'INSERT INTO conversation_members (conversation_id, user_id, role) VALUES ($1,$2,$3)',
+        [id, userId, userId === request.userId ? 'owner' : 'member']);
+    }
+    await client.query('COMMIT');
+    return reply.code(201).send(result.rows[0]);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.code === '23505') return reply.code(409).send({ error: { code: 'ALREADY_EXISTS', message: 'Conversation already exists' } });
+    throw error;
+  } finally { client.release(); }
+});
+
+app.get('/api/v1/conversations/:id/messages', async (request, reply) => {
+  const membership = await pool.query(
+    'SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',
+    [request.params.id, request.userId]);
+  if (!membership.rowCount) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Conversation not found' } });
+  const limit = Math.min(Math.max(Number(request.query.limit) || 50, 1), 100);
+  const result = await pool.query(
+    `SELECT id, "conversation_id" AS "conversationId", "sender_id" AS "senderId",
+            "client_message_id" AS "clientMessageId", kind, body, "created_at" AS "createdAt"
+       FROM messages WHERE conversation_id=$1 ORDER BY created_at DESC, id DESC LIMIT $2`,
+    [request.params.id, limit]);
+  return { items: result.rows.reverse() };
+});
+
+app.post('/api/v1/conversations/:id/messages', async (request, reply) => {
+  const { clientMessageId, body } = request.body ?? {};
+  if (!clientMessageId || typeof body !== 'string' || !body.trim() || body.length > 10000)
+    return reply.code(400).send({ error: { code: 'INVALID_INPUT', message: 'clientMessageId and a message body (1-10000 characters) are required' } });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const member = await client.query(
+      'SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 FOR SHARE',
+      [request.params.id, request.userId]);
+    if (!member.rowCount) {
+      await client.query('ROLLBACK');
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Conversation not found' } });
+    }
+    const result = await client.query(
+      `INSERT INTO messages (id, conversation_id, sender_id, client_message_id, body)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (conversation_id, sender_id, client_message_id)
+       DO UPDATE SET client_message_id = EXCLUDED.client_message_id
+       RETURNING id, conversation_id AS "conversationId", sender_id AS "senderId",
+                 client_message_id AS "clientMessageId", kind, body, created_at AS "createdAt"`,
+      [randomUUID(), request.params.id, request.userId, clientMessageId, body.trim()]);
+    await client.query('COMMIT');
+    const message = result.rows[0];
+    const sockets = listeners.get(request.params.id) ?? new Set();
+    for (const socket of sockets) {
+      if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'message.created', data: message }));
+    }
+    return reply.code(201).send(message);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+});
+
+app.get('/api/v1/realtime', { websocket: true }, (socket, request) => {
+  // Auth is verified here because WebSocket upgrades do not run the HTTP preHandler hook.
+  const token = request.headers.authorization?.replace(/^Bearer /, '');
+  if (!token) { socket.close(4401, 'Unauthorized'); return; }
+  jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ['HS256'] })
+    .then(async ({ payload }) => {
+      if (typeof payload.sub !== 'string') throw new Error('Invalid subject');
+      const rows = await pool.query('SELECT conversation_id FROM conversation_members WHERE user_id=$1', [payload.sub]);
+      for (const row of rows.rows) {
+        const set = listeners.get(row.conversation_id) ?? new Set();
+        set.add(socket); listeners.set(row.conversation_id, set);
+      }
+      socket.on('close', () => {
+        for (const set of listeners.values()) set.delete(socket);
+      });
+    })
+    .catch(() => socket.close(4401, 'Unauthorized'));
+});
+
+app.addHook('onClose', async () => { await pool.end(); });
+const address = await app.listen({ host: process.env.HOST ?? '0.0.0.0', port: Number(process.env.PORT ?? 8080) });
+app.log.info(`LM Line API listening at ${address}`);

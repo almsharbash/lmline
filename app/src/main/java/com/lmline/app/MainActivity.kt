@@ -48,15 +48,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = BrandGreen, secondary = Color(0xFF25D366))) {
-                val database = remember { LMLineDatabase.getInstance(this@MainActivity) }
-                LMLineApp(database)
+                val repository = remember {
+                    RoomLocalMessageRepository(LMLineDatabase.getInstance(this@MainActivity).messageDao())
+                }
+                LMLineApp(repository)
             }
         }
     }
 }
 
 @Composable
-private fun LMLineApp(database: LMLineDatabase) {
+private fun LMLineApp(repository: LocalMessageRepository) {
     var selected by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     val chats = remember {
@@ -68,7 +70,7 @@ private fun LMLineApp(database: LMLineDatabase) {
         )
     }
     if (selected != null) {
-        ConversationScreen(name = selected!!, database = database, onBack = { selected = null })
+        ConversationScreen(name = selected!!, repository = repository, onBack = { selected = null })
     } else {
         Column(Modifier.fillMaxSize().background(Color.White)) {
             Row(
@@ -142,19 +144,19 @@ private fun CenterLabel(value: String) {
 }
 
 @Composable
-private fun ConversationScreen(name: String, database: LMLineDatabase, onBack: () -> Unit) {
+private fun ConversationScreen(name: String, repository: LocalMessageRepository, onBack: () -> Unit) {
     var backgroundUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val messages by database.messageDao().observeForChat(name).collectAsState(initial = emptyList())
+    val messages by repository.observeMessages(name).collectAsState(initial = emptyList())
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) backgroundUri = uri
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            scope.launch { database.messageDao().insert(LocalMessageEntity(chatId = name, text = "", attachmentUri = uri.toString())) }
+            scope.launch { repository.saveAttachment(name, uri.toString()) }
         }
     }
 
@@ -248,7 +250,7 @@ private fun ConversationScreen(name: String, database: LMLineDatabase, onBack: (
                     if (message.isNotBlank()) {
                         val textToSave = message.trim()
                         message = ""
-                        scope.launch { database.messageDao().insert(LocalMessageEntity(chatId = name, text = textToSave)) }
+                        scope.launch { repository.saveText(name, textToSave) }
                     }
                 },
                 enabled = message.isNotBlank()

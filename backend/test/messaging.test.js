@@ -46,6 +46,13 @@ test('rejects missing and invalid access tokens', async () => {
   assert.equal(missing.statusCode, 401);
   const invalid = await app.inject({ method: 'GET', url: '/api/v1/conversations', headers: { authorization: 'Bearer invalid' } });
   assert.equal(invalid.statusCode, 401);
+  const malformedSubject = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
+    .setSubject('not-a-uuid').setExpirationTime('5m').sign(new TextEncoder().encode(secret));
+  const malformed = await app.inject({
+    method: 'GET', url: '/api/v1/conversations',
+    headers: { authorization: `Bearer ${malformedSubject}` }
+  });
+  assert.equal(malformed.statusCode, 401);
 });
 
 test('two members can exchange persisted messages and retries do not duplicate', async () => {

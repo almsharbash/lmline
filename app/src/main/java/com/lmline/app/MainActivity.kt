@@ -1,5 +1,6 @@
 package com.lmline.app
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,8 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Send
@@ -31,117 +30,222 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
 
-private val Green = Color(0xFF075E54)
-private val Pale = Color(0xFFECE5DD)
+private val BrandGreen = Color(0xFF075E54)
+private val ChatText = Color(0xFF202124)
 private data class Chat(val name: String, val preview: String, val time: String, val unread: Int = 0)
+private data class LocalMessage(val text: String = "", val image: Uri? = null)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Green, secondary = Color(0xFF25D366))) { LMLineApp() } }
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = BrandGreen, secondary = Color(0xFF25D366))) {
+                LMLineApp()
+            }
+        }
     }
 }
 
 @Composable
 private fun LMLineApp() {
     var selected by remember { mutableStateOf<String?>(null) }
-    var tab by remember { mutableStateOf(0) }
-    val chats = remember { listOf(
-        Chat("أحمد", "أهلاً، كيف حالك؟", "10:42", 2),
-        Chat("العائلة", "سارة: وصلت الآن", "09:18", 4),
-        Chat("محمد", "تم إرسال الصورة", "أمس"),
-        Chat("فريق العمل", "موعدنا غداً إن شاء الله", "أمس")
-    ) }
+    var tab by remember { mutableIntStateOf(0) }
+    val chats = remember {
+        listOf(
+            Chat("أحمد", "أهلاً، كيف حالك؟", "10:42", 2),
+            Chat("العائلة", "سارة: وصلت الآن", "09:18", 4),
+            Chat("محمد", "تم إرسال الصورة", "أمس"),
+            Chat("فريق العمل", "موعدنا غداً إن شاء الله", "أمس")
+        )
+    }
     if (selected != null) {
         ConversationScreen(name = selected!!, onBack = { selected = null })
     } else {
         Column(Modifier.fillMaxSize().background(Color.White)) {
-            Row(Modifier.fillMaxWidth().background(Green).padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().background(BrandGreen).padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text("LM Line", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Text("المحادثات والاتصال", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
+                    Text("مراسلة واتصال", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
                 }
-                IconButton(onClick = { tab = 3 }) { Icon(Icons.Default.Settings, "الإعدادات", tint = Color.White) }
-                IconButton(onClick = { }) { Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White) }
+                IconButton(onClick = { tab = 3 }) {
+                    Icon(Icons.Default.Settings, "الإعدادات", tint = Color.White)
+                }
+                IconButton(onClick = { }) {
+                    Icon(Icons.Default.MoreVert, "المزيد", tint = Color.White)
+                }
             }
-            Row(Modifier.fillMaxWidth().background(Green), horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf("المحادثات", "الحالة", "المكالمات").forEachIndexed { i, label ->
-                    Text(label, Modifier.weight(1f).clickable { tab = i }.padding(vertical = 14.dp), color = Color.White, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal)
+            Row(Modifier.fillMaxWidth().background(BrandGreen)) {
+                listOf("المحادثات", "الحالة", "المكالمات").forEachIndexed { index, label ->
+                    Column(
+                        Modifier.weight(1f).clickable { tab = index }.padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(label, color = Color.White, fontWeight = if (tab == index) FontWeight.Bold else FontWeight.Normal)
+                        Spacer(Modifier.height(4.dp))
+                        Box(Modifier.width(42.dp).height(3.dp).background(if (tab == index) Color.White else Color.Transparent))
+                    }
                 }
             }
             when (tab) {
                 0 -> LazyColumn {
-                    item { Text("بحث", Modifier.fillMaxWidth().padding(16.dp), color = Color.Gray) }
+                    item { Text("بحث في المحادثات", Modifier.fillMaxWidth().padding(16.dp), color = Color.Gray) }
                     items(chats) { chat ->
-                        Row(Modifier.fillMaxWidth().clickable { selected = chat.name }.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { selected = chat.name }.padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE1E8E5)), contentAlignment = Alignment.Center) {
-                                Text(chat.name.take(1), color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Text(chat.name.take(1), color = BrandGreen, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.width(13.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(chat.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(chat.name, color = ChatText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                 Spacer(Modifier.height(4.dp))
                                 Text(chat.preview, color = Color.Gray, fontSize = 13.sp)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(chat.time, color = Color.Gray, fontSize = 11.sp)
-                                if (chat.unread > 0) { Spacer(Modifier.height(5.dp)); Box(Modifier.clip(CircleShape).background(Color(0xFF25D366)).padding(horizontal = 7.dp, vertical = 3.dp)) { Text(chat.unread.toString(), color = Color.White, fontSize = 11.sp) } }
+                                if (chat.unread > 0) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Box(Modifier.clip(CircleShape).background(Color(0xFF25D366)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                                        Text(chat.unread.toString(), color = Color.White, fontSize = 11.sp)
+                                    }
+                                }
                             }
                         }
                         HorizontalDivider(color = Color(0xFFF0F0F0), modifier = Modifier.padding(start = 80.dp))
                     }
                 }
-                1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("الحالة — قريباً", color = Color.Gray) }
-                2 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("المكالمات — قريباً", color = Color.Gray) }
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("إعدادات LM Line", color = Color.Gray) }
+                1 -> CenterLabel("الحالة — قيد التطوير")
+                2 -> CenterLabel("المكالمات — قيد التطوير")
+                else -> CenterLabel("إعدادات LM Line — قيد التطوير")
             }
         }
     }
 }
 
 @Composable
+private fun CenterLabel(value: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(value, color = Color.Gray) }
+}
+
+@Composable
 private fun ConversationScreen(name: String, onBack: () -> Unit) {
-    val context = LocalContext.current
     var backgroundUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf("") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) backgroundUri = uri }
-    Column(Modifier.fillMaxSize().background(Pale)) {
-        Row(Modifier.fillMaxWidth().background(Green).padding(horizontal = 6.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    val messages = remember { mutableStateListOf<LocalMessage>() }
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) backgroundUri = uri
+    }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) messages.add(LocalMessage(image = uri))
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFFECE5DD))) {
+        Row(
+            Modifier.fillMaxWidth().background(BrandGreen).padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "رجوع", tint = Color.White) }
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = .2f)), contentAlignment = Alignment.Center) { Text(name.take(1), color = Color.White, fontWeight = FontWeight.Bold) }
+            Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = .2f)), contentAlignment = Alignment.Center) {
+                Text(name.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+            }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("متصل", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
+                Text("LM Line", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
             }
             IconButton(onClick = { }) { Icon(Icons.Default.VideoCall, "مكالمة فيديو", tint = Color.White) }
             IconButton(onClick = { }) { Icon(Icons.Default.Call, "اتصال", tint = Color.White) }
-            IconButton(onClick = { picker.launch("image/*") }) { Icon(Icons.Default.Photo, "اختيار خلفية", tint = Color.White) }
+            IconButton(onClick = { backgroundPicker.launch("image/*") }) { Icon(Icons.Default.Photo, "تغيير خلفية المحادثة", tint = Color.White) }
         }
+
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (backgroundUri != null) {
-                AsyncImage(model = backgroundUri, contentDescription = "خلفية المحادثة", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (backgroundUri == null) {
+                Image(
+                    painter = painterResource(R.drawable.chat_bg),
+                    contentDescription = "الخلفية الافتراضية للمحادثة",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
             } else {
-                Image(painter = painterResource(id = R.drawable.chat_bg), contentDescription = "الخلفية الافتراضية", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                AsyncImage(
+                    model = backgroundUri,
+                    contentDescription = "خلفية المحادثة المختارة",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
             }
-            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
-                Text("مرحباً بك في LM Line", Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .8f)).padding(10.dp), color = Color.DarkGray, fontSize = 12.sp)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.Bottom
+            ) {
+                item {
+                    Text(
+                        "الرسائل مشفرة وآمنة — واجهة تجريبية",
+                        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        color = Color.DarkGray,
+                        fontSize = 11.sp
+                    )
+                }
+                items(messages) { item ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Column(
+                            Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFD9FDD3)).padding(9.dp)
+                        ) {
+                            if (item.image != null) {
+                                AsyncImage(
+                                    model = item.image,
+                                    contentDescription = "صورة مرفقة",
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(8.dp)),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            if (item.text.isNotBlank()) Text(item.text, color = ChatText)
+                        }
+                    }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Color(0xFFF7F7F7)).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { picker.launch("image/*") }) { Icon(Icons.Default.AttachFile, "إرفاق صورة", tint = Green) }
-            OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f), placeholder = { Text("اكتب رسالة") }, shape = RoundedCornerShape(24.dp), singleLine = true)
-            IconButton(onClick = { message = "" }, enabled = message.isNotBlank()) { Icon(Icons.Default.Send, "إرسال", tint = Green) }
+
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFFF7F7F7)).padding(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { attachmentPicker.launch("image/*") }) {
+                Icon(Icons.Default.AttachFile, "إرفاق صورة من المعرض", tint = BrandGreen)
+            }
+            OutlinedTextField(
+                value = message,
+                onValueChange = { message = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("اكتب رسالة") },
+                shape = RoundedCornerShape(24.dp),
+                singleLine = true
+            )
+            IconButton(
+                onClick = {
+                    if (message.isNotBlank()) {
+                        messages.add(LocalMessage(text = message.trim()))
+                        message = ""
+                    }
+                },
+                enabled = message.isNotBlank()
+            ) {
+                Icon(Icons.Default.Send, "إرسال محلي تجريبي", tint = BrandGreen)
+            }
         }
     }
 }

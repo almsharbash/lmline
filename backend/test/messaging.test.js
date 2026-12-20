@@ -23,6 +23,7 @@ before(async () => {
   app = await buildServer({ pool, secret });
   userA = randomUUID();
   userB = randomUUID();
+  await pool.query('INSERT INTO app_users (id) VALUES ($1), ($2)', [userA, userB]);
   const makeToken = (sub) => new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
     .setSubject(sub).setIssuedAt().setExpirationTime('5m')
     .sign(new TextEncoder().encode(secret));
@@ -55,6 +56,26 @@ test('rejects missing and invalid access tokens', async () => {
   assert.equal(malformed.statusCode, 401);
 });
 
+test('conversation creation rejects members without an existing account', async () => {
+  const response = await app.inject({
+    method: 'POST', url: '/api/v1/conversations',
+    headers: { authorization: `Bearer ${tokenA}` },
+    payload: { id: randomUUID(), kind: 'direct', memberIds: [randomUUID()] }
+  });
+  assert.equal(response.statusCode, 404);
+  assert.equal(response.json().error.code, 'MEMBER_NOT_FOUND');
+});
+
+test('direct conversations require exactly two distinct members', async () => {
+  const response = await app.inject({
+    method: 'POST', url: '/api/v1/conversations',
+    headers: { authorization: `Bearer ${tokenA}` },
+    payload: { id: randomUUID(), kind: 'direct', memberIds: [userA] }
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.json().error.code, 'INVALID_MEMBERS');
+});
+
 test('two members can exchange persisted messages and retries do not duplicate', async () => {
   const conversationId = randomUUID();
   const created = await app.inject({
@@ -84,9 +105,12 @@ test('two members can exchange persisted messages and retries do not duplicate',
   assert.equal(history.json().items.length, 1);
   assert.equal(history.json().items[0].body, 'Hello from integration test');
 
+  const outsiderToken = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
+    .setSubject(randomUUID()).setExpirationTime('5m')
+    .sign(new TextEncoder().encode(secret));
   const outsider = await app.inject({
     method: 'GET', url: `/api/v1/conversations/${conversationId}/messages`,
-    headers: { authorization: `Bearer ${await new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(randomUUID()).setExpirationTime('5m').sign(new TextEncoder().encode(secret))}` }
+    headers: { authorization: `Bearer ${outsiderToken}` }
   });
   assert.equal(outsider.statusCode, 404);
 });

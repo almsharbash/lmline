@@ -2,6 +2,7 @@ package com.lmline.app
 
 import android.net.Uri
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,25 +37,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 private val BrandGreen = Color(0xFF075E54)
 private val ChatText = Color(0xFF202124)
 private data class Chat(val name: String, val preview: String, val time: String, val unread: Int = 0)
-private data class LocalMessage(val text: String = "", val image: Uri? = null)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = BrandGreen, secondary = Color(0xFF25D366))) {
-                LMLineApp()
+                val database = remember { LMLineDatabase.getInstance(this@MainActivity) }
+                LMLineApp(database)
             }
         }
     }
 }
 
 @Composable
-private fun LMLineApp() {
+private fun LMLineApp(database: LMLineDatabase) {
     var selected by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     val chats = remember {
@@ -65,7 +68,7 @@ private fun LMLineApp() {
         )
     }
     if (selected != null) {
-        ConversationScreen(name = selected!!, onBack = { selected = null })
+        ConversationScreen(name = selected!!, database = database, onBack = { selected = null })
     } else {
         Column(Modifier.fillMaxSize().background(Color.White)) {
             Row(
@@ -139,15 +142,19 @@ private fun CenterLabel(value: String) {
 }
 
 @Composable
-private fun ConversationScreen(name: String, onBack: () -> Unit) {
+private fun ConversationScreen(name: String, database: LMLineDatabase, onBack: () -> Unit) {
     var backgroundUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf("") }
-    val messages = remember { mutableStateListOf<LocalMessage>() }
+    val scope = rememberCoroutineScope()
+    val messages by database.messageDao().observeForChat(name).collectAsState(initial = emptyList())
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) backgroundUri = uri
     }
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) messages.add(LocalMessage(image = uri))
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { androidx.compose.ui.platform.LocalContext.current.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            scope.launch { database.messageDao().insert(LocalMessageEntity(chatId = name, text = "", attachmentUri = uri.toString())) }
+        }
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFFECE5DD))) {
@@ -196,7 +203,7 @@ private fun ConversationScreen(name: String, onBack: () -> Unit) {
                         fontSize = 11.sp
                     )
                 }
-                items(messages) { item ->
+                items(messages, key = { it.id }) { item ->
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.End
@@ -205,9 +212,9 @@ private fun ConversationScreen(name: String, onBack: () -> Unit) {
                             Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp))
                                 .background(Color(0xFFD9FDD3)).padding(9.dp)
                         ) {
-                            if (item.image != null) {
+                            if (item.attachmentUri != null) {
                                 AsyncImage(
-                                    model = item.image,
+                                    model = Uri.parse(item.attachmentUri),
                                     contentDescription = "صورة مرفقة",
                                     modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(8.dp)),
                                     contentScale = ContentScale.Fit
@@ -224,7 +231,7 @@ private fun ConversationScreen(name: String, onBack: () -> Unit) {
             Modifier.fillMaxWidth().background(Color(0xFFF7F7F7)).padding(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { attachmentPicker.launch("image/*") }) {
+            IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) {
                 Icon(Icons.Default.AttachFile, "إرفاق صورة من المعرض", tint = BrandGreen)
             }
             OutlinedTextField(
@@ -238,13 +245,14 @@ private fun ConversationScreen(name: String, onBack: () -> Unit) {
             IconButton(
                 onClick = {
                     if (message.isNotBlank()) {
-                        messages.add(LocalMessage(text = message.trim()))
+                        val textToSave = message.trim()
                         message = ""
+                        scope.launch { database.messageDao().insert(LocalMessageEntity(chatId = name, text = textToSave)) }
                     }
                 },
                 enabled = message.isNotBlank()
             ) {
-                Icon(Icons.Default.Send, "إرسال تجريبي محلي", tint = BrandGreen)
+                Icon(Icons.Default.Send, "حفظ الرسالة محلياً (غير مرسلة عبر الشبكة)", tint = BrandGreen)
             }
         }
     }

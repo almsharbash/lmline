@@ -40,7 +40,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 private val BrandBlue = LMLinePalette.primary
-private val ChatText = Color(0xFF202124)
+private val ChatText = LMLinePalette.textPrimary
 private data class Chat(val name: String, val preview: String, val time: String, val unread: Int = 0)
 
 class MainActivity : ComponentActivity() {
@@ -72,7 +72,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
     if (selected != null) {
         ConversationScreen(name = selected!!, repository = repository, onBack = { selected = null })
     } else {
-        Column(Modifier.fillMaxSize().background(Color.White)) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             Row(
                 Modifier.fillMaxWidth().background(BrandBlue).padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -102,23 +102,23 @@ private fun LMLineApp(repository: LocalMessageRepository) {
             }
             when (tab) {
                 0 -> LazyColumn {
-                    item { Text("بحث في المحادثات", Modifier.fillMaxWidth().padding(16.dp), color = Color.Gray) }
+                    item { Text("بحث في المحادثات", Modifier.fillMaxWidth().padding(16.dp), color = LMLinePalette.textSecondary) }
                     items(chats) { chat ->
                         Row(
                             Modifier.fillMaxWidth().clickable { selected = chat.name }.padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE5EEFC)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(52.dp).clip(CircleShape).background(LMLinePalette.surfaceVariant), contentAlignment = Alignment.Center) {
                                 Text(chat.name.take(1), color = BrandBlue, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.width(13.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(chat.name, color = ChatText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                 Spacer(Modifier.height(4.dp))
-                                Text(chat.preview, color = Color.Gray, fontSize = 13.sp)
+                                Text(chat.preview, color = LMLinePalette.textSecondary, fontSize = 13.sp)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(chat.time, color = Color.Gray, fontSize = 11.sp)
+                                Text(chat.time, color = LMLinePalette.textSecondary, fontSize = 11.sp)
                                 if (chat.unread > 0) {
                                     Spacer(Modifier.height(5.dp))
                                     Box(Modifier.clip(CircleShape).background(LMLinePalette.accent).padding(horizontal = 7.dp, vertical = 3.dp)) {
@@ -127,7 +127,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
                                 }
                             }
                         }
-                        HorizontalDivider(color = Color(0xFFF0F0F0), modifier = Modifier.padding(start = 80.dp))
+                        HorizontalDivider(color = LMLinePalette.divider, modifier = Modifier.padding(start = 80.dp))
                     }
                 }
                 1 -> CenterLabel("الحالة — قيد التطوير")
@@ -140,7 +140,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
 
 @Composable
 private fun CenterLabel(value: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(value, color = Color.Gray) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(value, color = LMLinePalette.textSecondary) }
 }
 
 @Composable
@@ -160,7 +160,7 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFEAF1FC))) {
+    Column(Modifier.fillMaxSize().background(LMLinePalette.canvas)) {
         Row(
             Modifier.fillMaxWidth().background(BrandBlue).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -202,7 +202,7 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
                     Text(
                         "محادثة تجريبية — لم يتم تفعيل التشفير أو الإرسال الشبكي بعد",
                         Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        color = Color.DarkGray,
+                        color = LMLinePalette.textPrimary,
                         fontSize = 11.sp
                     )
                 }
@@ -213,7 +213,7 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
                     ) {
                         Column(
                             Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFFDCEBFF)).padding(9.dp)
+                                .background(LMLinePalette.outgoingBubble).padding(9.dp)
                         ) {
                             if (item.attachmentUri != null) {
                                 AsyncImage(
@@ -231,7 +231,7 @@ private fun ConversationScreen(name: String, repository: LocalMessageRepository,
         }
 
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFFF5F8FE)).padding(7.dp),
+            Modifier.fillMaxWidth().background(LMLinePalette.canvas).padding(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) {

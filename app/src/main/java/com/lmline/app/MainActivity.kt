@@ -104,30 +104,13 @@ private fun LMLineApp(repository: LocalMessageRepository) {
                 0 -> LazyColumn {
                     item { Text("بحث في المحادثات", Modifier.fillMaxWidth().padding(16.dp), color = LMLinePalette.textSecondary) }
                     items(chats) { chat ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { selected = chat.name }.padding(horizontal = 16.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.size(52.dp).clip(CircleShape).background(LMLinePalette.surfaceVariant), contentAlignment = Alignment.Center) {
-                                Text(chat.name.take(1), color = BrandBlue, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width(13.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(chat.name, color = ChatText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                Spacer(Modifier.height(4.dp))
-                                Text(chat.preview, color = LMLinePalette.textSecondary, fontSize = 13.sp)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(chat.time, color = LMLinePalette.textSecondary, fontSize = 11.sp)
-                                if (chat.unread > 0) {
-                                    Spacer(Modifier.height(5.dp))
-                                    Box(Modifier.clip(CircleShape).background(LMLinePalette.accent).padding(horizontal = 7.dp, vertical = 3.dp)) {
-                                        Text(chat.unread.toString(), color = Color.White, fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = LMLinePalette.divider, modifier = Modifier.padding(start = 80.dp))
+                        ConversationListItem(
+                            name = chat.name,
+                            preview = chat.preview,
+                            time = chat.time,
+                            unread = chat.unread,
+                            onClick = { selected = chat.name }
+                        )
                     }
                 }
                 1 -> CenterLabel("الحالة — قيد التطوير")

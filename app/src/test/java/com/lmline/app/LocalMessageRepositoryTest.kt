@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -29,6 +30,20 @@ class LocalMessageRepositoryTest {
 
         override fun observeForChat(chatId: String): Flow<List<LocalMessageEntity>> =
             state.map { messages -> messages.filter { it.chatId == chatId } }
+
+        override suspend fun getPendingTextMessages(chatId: String): List<LocalMessageEntity> =
+            state.value.filter {
+                it.chatId == chatId && it.deliveryState == "LOCAL_ONLY" &&
+                    it.attachmentUri == null && it.text.isNotBlank()
+            }
+
+        override suspend fun markSent(messageId: Long): Int {
+            if (findById(messageId)?.deliveryState != "LOCAL_ONLY") return 0
+            state.value = state.value.map {
+                if (it.id == messageId) it.copy(deliveryState = "SENT") else it
+            }
+            return 1
+        }
 
         override suspend fun setPinned(messageId: Long, pinned: Boolean): Int {
             if (findById(messageId) == null) return 0
@@ -122,10 +137,11 @@ class LocalMessageRepositoryTest {
     }
 
     @Test
-    fun forwardCreatesLocalCopyAndKeepsSourceReference() = runBlocking {
+    fun forwardCreatesLocalCopyAndKeepsSourceReferenceWithNewClientId() = runBlocking {
         val dao = FakeMessageDao()
         val repository = RoomLocalMessageRepository(dao)
         val original = repository.saveText("chat-1", "forward me")
+        val sourceClientId = dao.findById(original)!!.clientMessageId
         val forwarded = repository.forwardMessage(original, "chat-2")
         val copy = dao.allMessages().first { it.id == forwarded }
         assertEquals("chat-2", copy.chatId)
@@ -133,6 +149,7 @@ class LocalMessageRepositoryTest {
         assertEquals(original, copy.forwardedFromMessageId)
         assertEquals("LOCAL_ONLY", copy.deliveryState)
         assertFalse(copy.isPinned)
+        assertNotEquals(sourceClientId, copy.clientMessageId)
     }
 
     @Test
@@ -143,6 +160,18 @@ class LocalMessageRepositoryTest {
             runBlocking { repository.forwardMessage(original, "chat-1") }
         }
         Unit
+    }
+
+    @Test
+    fun pendingQueueContainsOnlyUnsentTextMessagesForThatChat() = runBlocking {
+        val dao = FakeMessageDao()
+        val repository = RoomLocalMessageRepository(dao)
+        val pendingId = repository.saveText("chat-1", "pending")
+        repository.saveAttachment("chat-1", "content://media/1")
+        repository.saveText("chat-2", "other chat")
+        assertEquals(listOf(pendingId), repository.pendingTextMessages("chat-1").map { it.id })
+        assertTrue(repository.markSent(pendingId))
+        assertTrue(repository.pendingTextMessages("chat-1").isEmpty())
     }
 
     @Test

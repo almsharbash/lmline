@@ -18,6 +18,10 @@ data class RemoteMessage(
     val createdAt: String
 )
 
+interface MessageSender {
+    fun sendMessage(conversationId: String, clientMessageId: String, body: String): RemoteMessage
+}
+
 /**
  * Authenticated transport for the Lmline messaging API.
  *
@@ -31,7 +35,7 @@ class LmlineMessagingApi(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .callTimeout(20, TimeUnit.SECONDS)
         .build()
-) {
+) : MessageSender {
     private val baseUrl = baseUrl.trimEnd('/')
     private val uuidPattern = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
@@ -43,7 +47,7 @@ class LmlineMessagingApi(
         }
     }
 
-    fun sendMessage(conversationId: String, clientMessageId: String, body: String): RemoteMessage {
+    override fun sendMessage(conversationId: String, clientMessageId: String, body: String): RemoteMessage {
         require(uuidPattern.matches(conversationId)) { "conversationId must be a UUID" }
         require(uuidPattern.matches(clientMessageId)) { "clientMessageId must be a UUID" }
         require(body.isNotBlank() && body.length <= 10_000)

@@ -284,4 +284,55 @@ class LMLineDatabaseTest {
         )
     }
 
+
+    @Test
+    fun groupCreationPersistsOnlyExistingSelectedContactsAndMembers() = runBlocking {
+        val contactDao = database.contactDao()
+        val conversationDao = database.conversationDao()
+        val firstId = "contact-one"
+        val secondId = "contact-two"
+        contactDao.insert(LocalContactEntity(id = firstId, displayName = "ليلى"))
+        contactDao.insert(LocalContactEntity(id = secondId, displayName = "سامي"))
+        val repository = RoomLocalConversationRepository(conversationDao)
+
+        val groupId = repository.createGroup("فريق الأصدقاء", listOf(firstId, secondId))
+
+        assertEquals("GROUP", conversationDao.findById(groupId)?.type)
+        assertEquals(
+            listOf("ليلى", "سامي"),
+            conversationDao.observeGroupContacts(groupId).first().map { it.displayName }
+        )
+    }
+
+    @Test
+    fun groupCreationWithMissingContactDoesNotLeaveAnOrphanConversation() = runBlocking {
+        val conversationDao = database.conversationDao()
+        val repository = RoomLocalConversationRepository(conversationDao)
+
+        val result = runCatching {
+            repository.createGroup("مجموعة غير صالحة", listOf("missing-contact"))
+        }
+
+        assertTrue(result.isFailure)
+        assertTrue(conversationDao.observeAll().first().isEmpty())
+    }
+
+    @Test
+    fun deletingContactRemovesItsGroupMembershipButKeepsGroupAndOtherMembers() = runBlocking {
+        val contactDao = database.contactDao()
+        val conversationDao = database.conversationDao()
+        contactDao.insert(LocalContactEntity(id = "contact-a", displayName = "أ"))
+        contactDao.insert(LocalContactEntity(id = "contact-b", displayName = "ب"))
+        val groupId = RoomLocalConversationRepository(conversationDao)
+            .createGroup("مجموعة", listOf("contact-a", "contact-b"))
+
+        contactDao.delete("contact-a")
+
+        assertEquals(
+            listOf("ب"),
+            conversationDao.observeGroupContacts(groupId).first().map { it.displayName }
+        )
+        assertEquals("مجموعة", conversationDao.findById(groupId)?.title)
+    }
+
 }

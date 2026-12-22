@@ -8,13 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [LocalMessageEntity::class, LocalConversationEntity::class],
-    version = 4,
+    entities = [LocalMessageEntity::class, LocalConversationEntity::class, LocalContactEntity::class, LocalConversationMemberEntity::class],
+    version = 5,
     exportSchema = false
 )
 abstract class LMLineDatabase : RoomDatabase() {
     abstract fun messageDao(): LocalMessageDao
     abstract fun conversationDao(): LocalConversationDao
+    abstract fun contactDao(): LocalContactDao
 
     companion object {
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -66,6 +67,16 @@ abstract class LMLineDatabase : RoomDatabase() {
             }
         }
 
+
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS local_contacts (id TEXT NOT NULL PRIMARY KEY, displayName TEXT NOT NULL, phoneNumber TEXT, note TEXT, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_contacts_displayName ON local_contacts(displayName)")
+                database.execSQL("CREATE TABLE IF NOT EXISTS local_conversation_members (conversationId TEXT NOT NULL, contactId TEXT NOT NULL, role TEXT NOT NULL, addedAt INTEGER NOT NULL, PRIMARY KEY(conversationId, contactId), FOREIGN KEY(conversationId) REFERENCES local_conversations(id) ON DELETE CASCADE, FOREIGN KEY(contactId) REFERENCES local_contacts(id) ON DELETE CASCADE)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_conversation_members_contactId ON local_conversation_members(contactId)")
+            }
+        }
+
         @Volatile private var INSTANCE: LMLineDatabase? = null
 
         fun getInstance(context: Context): LMLineDatabase =
@@ -74,7 +85,7 @@ abstract class LMLineDatabase : RoomDatabase() {
                     context.applicationContext,
                     LMLineDatabase::class.java,
                     "lm_line_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
             }
     }
 }

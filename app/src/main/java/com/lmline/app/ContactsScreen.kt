@@ -93,7 +93,7 @@ fun ContactsScreen(
                         Modifier.fillMaxWidth().clickable {
                             scope.launch {
                                 runCatching {
-                                    conversationRepository.createConversation(contact.displayName)
+                                    conversationRepository.openDirectConversation(contact.id, contact.displayName)
                                 }.onSuccess { id -> onOpenConversation(id, contact.displayName) }
                                   .onFailure { error = "تعذر فتح محادثة محلية." }
                             }

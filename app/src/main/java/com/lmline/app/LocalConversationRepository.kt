@@ -1,0 +1,51 @@
+package com.lmline.app
+
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+/**
+ * Registry of conversations stored on this device.
+ * Creating an entry does not create a remote account or invite another person.
+ */
+interface LocalConversationRepository {
+    fun observeConversations(): Flow<List<LocalConversationEntity>>
+    suspend fun createConversation(title: String, type: String = "DIRECT"): String
+    suspend fun renameConversation(conversationId: String, title: String)
+}
+
+class RoomLocalConversationRepository(
+    private val dao: LocalConversationDao
+) : LocalConversationRepository {
+    override fun observeConversations(): Flow<List<LocalConversationEntity>> =
+        dao.observeAll()
+
+    override suspend fun createConversation(title: String, type: String): String {
+        val normalizedTitle = title.trim()
+        require(normalizedTitle.isNotEmpty()) { "Conversation title must not be blank" }
+        require(normalizedTitle.length <= 60) { "Conversation title is too long" }
+        val normalizedType = type.trim().uppercase()
+        require(normalizedType == "DIRECT" || normalizedType == "GROUP") {
+            "Conversation type must be DIRECT or GROUP"
+        }
+        val now = System.currentTimeMillis()
+        val id = "chat_${UUID.randomUUID()}"
+        check(dao.insert(LocalConversationEntity(
+            id = id,
+            title = normalizedTitle,
+            type = normalizedType,
+            createdAt = now,
+            updatedAt = now
+        )) != -1L) { "Could not create conversation" }
+        return id
+    }
+
+    override suspend fun renameConversation(conversationId: String, title: String) {
+        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
+        val normalizedTitle = title.trim()
+        require(normalizedTitle.isNotEmpty()) { "Conversation title must not be blank" }
+        require(normalizedTitle.length <= 60) { "Conversation title is too long" }
+        check(dao.rename(conversationId, normalizedTitle, System.currentTimeMillis()) == 1) {
+            "Conversation does not exist"
+        }
+    }
+}

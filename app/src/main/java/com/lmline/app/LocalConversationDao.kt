@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -20,6 +21,16 @@ interface LocalConversationDao {
     @Query("UPDATE local_conversations SET title = :title, updatedAt = :updatedAt WHERE id = :conversationId")
     suspend fun rename(conversationId: String, title: String, updatedAt: Long): Int
 
+    @Query("DELETE FROM local_messages WHERE chatId = :conversationId")
+    suspend fun deleteMessagesForConversation(conversationId: String): Int
+
     @Query("DELETE FROM local_conversations WHERE id = :conversationId")
     suspend fun deleteById(conversationId: String): Int
+
+    /** Deletes a conversation and its local messages atomically. */
+    @Transaction
+    suspend fun deleteConversation(conversationId: String): Int {
+        deleteMessagesForConversation(conversationId)
+        return deleteById(conversationId)
+    }
 }

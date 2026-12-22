@@ -34,14 +34,17 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
+internal data class ConversationTarget(val id: String, val name: String)
+
 /**
  * Conversation UI backed by local persistence only.
  * Network delivery and end-to-end encryption are not implied by this screen.
  */
 @Composable
 internal fun ConversationScreen(
+    chatId: String,
     name: String,
-    availableChats: List<String>,
+    availableChats: List<ConversationTarget>,
     repository: LocalMessageRepository,
     onBack: () -> Unit
 ) {
@@ -56,7 +59,7 @@ internal fun ConversationScreen(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val messages by repository.observeMessages(name).collectAsState(initial = emptyList())
+    val messages by repository.observeMessages(chatId).collectAsState(initial = emptyList())
 
     fun reportFailure(messageText: String) {
         scope.launch { snackbarHostState.showSnackbar(messageText) }
@@ -76,7 +79,7 @@ internal fun ConversationScreen(
 
             if (permissionGranted) {
                 scope.launch {
-                    runCatching { repository.saveAttachment(name, uri.toString()) }
+                    runCatching { repository.saveAttachment(chatId, uri.toString()) }
                         .onFailure { reportFailure("تعذر حفظ المرفق محلياً. حاول مرة أخرى.") }
                 }
             } else {
@@ -159,7 +162,7 @@ internal fun ConversationScreen(
                         },
                         onForward = {
                             forwardingMessage = item
-                            selectedForwardChat = availableChats.firstOrNull { it != name }
+                            selectedForwardChat = availableChats.firstOrNull { it.id != chatId }?.id
                         },
                         onEdit = {
                             editingMessage = item
@@ -214,7 +217,7 @@ internal fun ConversationScreen(
                         val textToSave = message.trim()
                         val replyId = replyTarget?.id
                         scope.launch {
-                            runCatching { repository.saveText(name, textToSave, replyId) }
+                            runCatching { repository.saveText(chatId, textToSave, replyId) }
                                 .onSuccess {
                                     message = ""
                                     replyTarget = null
@@ -292,24 +295,24 @@ internal fun ConversationScreen(
             onDismissRequest = { forwardingMessage = null },
             title = { Text("إعادة توجيه الرسالة") },
             text = {
-                if (availableChats.none { it != name }) {
+                if (availableChats.none { it.id != chatId }) {
                     Text("لا توجد محادثات أخرى متاحة لإعادة التوجيه.")
                 } else {
                     Column {
                         Text("اختر محادثة من القائمة:")
                         Spacer(Modifier.height(8.dp))
-                        availableChats.filter { it != name }.forEach { chatName ->
+                        availableChats.filter { it.id != chatId }.forEach { destination ->
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .clickable { selectedForwardChat = chatName }
+                                    .clickable { selectedForwardChat = destination.id }
                                     .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 RadioButton(
-                                    selected = selectedForwardChat == chatName,
-                                    onClick = { selectedForwardChat = chatName }
+                                    selected = selectedForwardChat == destination.id,
+                                    onClick = { selectedForwardChat = destination.id }
                                 )
-                                Text(chatName, modifier = Modifier.padding(start = 8.dp))
+                                Text(destination.name, modifier = Modifier.padding(start = 8.dp))
                             }
                         }
                     }
@@ -325,7 +328,7 @@ internal fun ConversationScreen(
                                 .onFailure { reportFailure("تعذرت إعادة التوجيه إلى المحادثة المختارة.") }
                         }
                     },
-                    enabled = selectedForwardChat != null && selectedForwardChat != name
+                    enabled = selectedForwardChat != null && selectedForwardChat != chatId
                 ) { Text("توجيه محلي") }
             },
             dismissButton = {

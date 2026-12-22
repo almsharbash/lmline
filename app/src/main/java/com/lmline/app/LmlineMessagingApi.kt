@@ -59,7 +59,7 @@ class LmlineMessagingApi(
 
     fun getMessages(conversationId: String, limit: Int = 50): List<RemoteMessage> {
         require(uuidPattern.matches(conversationId)) { "conversationId must be a UUID" }
-        require(limit in 1..100
+        require(limit in 1..100)
         val request = authorizedRequest(
             "$baseUrl/api/v1/conversations/$conversationId/messages?limit=$limit"
         ).get().build()

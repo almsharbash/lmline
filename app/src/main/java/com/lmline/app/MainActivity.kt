@@ -44,7 +44,8 @@ class MainActivity : ComponentActivity() {
                 val conversationRepository = remember {
                     RoomLocalConversationRepository(database.conversationDao())
                 }
-                LmlineApp(messageRepository, conversationRepository)
+                val contactRepository = remember { RoomLocalContactRepository(database.contactDao()) }
+                LmlineApp(messageRepository, conversationRepository, contactRepository)
             }
         }
     }
@@ -53,7 +54,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun LmlineApp(
     repository: LocalMessageRepository,
-    conversationRepository: LocalConversationRepository
+    conversationRepository: LocalConversationRepository,
+    contactRepository: LocalContactRepository
 ) {
     var selected by remember { mutableStateOf<Chat?>(null) }
     var tab by remember { mutableIntStateOf(0) }
@@ -96,7 +98,7 @@ private fun LmlineApp(
                     Text("Lmline", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("تواصل أقرب، أينما كنت", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
                 }
-                IconButton(onClick = { tab = 3 }) {
+                IconButton(onClick = { tab = 4 }) {
                     Icon(Icons.Default.Settings, "الإعدادات", tint = Color.White)
                 }
                 IconButton(onClick = { }) {
@@ -104,7 +106,7 @@ private fun LmlineApp(
                 }
             }
             Row(Modifier.fillMaxWidth().background(BrandBlue)) {
-                listOf("المحادثات", "الحالة", "المكالمات").forEachIndexed { index, label ->
+                listOf("المحادثات", "الحالة", "المكالمات", "جهات الاتصال").forEachIndexed { index, label ->
                     Column(
                         Modifier.weight(1f).clickable {
                             tab = index
@@ -202,6 +204,11 @@ private fun LmlineApp(
                 }
                 1 -> CenterLabel("الحالة — لم تُفعّل بعد")
                 2 -> CenterLabel("المكالمات — لم تُفعّل بعد")
+                3 -> ContactsScreen(
+                    contactRepository = contactRepository,
+                    conversationRepository = conversationRepository,
+                    onOpenConversation = { id, name -> selected = Chat(id, name) }
+                )
                 else -> CenterLabel("إعدادات Lmline — قيد التنفيذ")
             }
             SnackbarHost(hostState = snackbarHostState)

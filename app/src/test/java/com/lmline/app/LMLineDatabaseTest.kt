@@ -316,6 +316,40 @@ class LMLineDatabaseTest {
         assertTrue(conversationDao.observeAll().first().isEmpty())
     }
 
+
+    @Test
+    fun groupMembersCanBeAddedAndRemovedWithoutChangingOtherMemberships() = runBlocking {
+        val contactDao = database.contactDao()
+        val conversationDao = database.conversationDao()
+        contactDao.insert(LocalContactEntity(id = "member-a", displayName = "آدم"))
+        contactDao.insert(LocalContactEntity(id = "member-b", displayName = "باسم"))
+        contactDao.insert(LocalContactEntity(id = "member-c", displayName = "جمال"))
+        val repository = RoomLocalConversationRepository(conversationDao)
+        val groupId = repository.createGroup("فريق", listOf("member-a", "member-b"))
+
+        repository.addGroupMember(groupId, "member-c")
+        assertEquals(3, conversationDao.observeGroupContacts(groupId).first().size)
+
+        repository.removeGroupMember(groupId, "member-b")
+        val remaining = conversationDao.observeGroupContacts(groupId).first().map { it.id }.toSet()
+        assertEquals(setOf("member-a", "member-c"), remaining)
+    }
+
+    @Test
+    fun groupMemberOperationsRejectMissingContactsAndDirectConversations() = runBlocking {
+        val contactDao = database.contactDao()
+        val conversationDao = database.conversationDao()
+        contactDao.insert(LocalContactEntity(id = "member-a", displayName = "آدم"))
+        val repository = RoomLocalConversationRepository(conversationDao)
+        val groupId = repository.createGroup("فريق", listOf("member-a"))
+        val directId = repository.createConversation("محادثة مباشرة")
+
+        assertTrue(runCatching { repository.addGroupMember(groupId, "missing") }.isFailure)
+        assertTrue(runCatching { repository.addGroupMember(directId, "member-a") }.isFailure)
+        assertTrue(runCatching { repository.removeGroupMember(directId, "member-a") }.isFailure)
+        assertEquals(listOf("member-a"), conversationDao.observeGroupContacts(groupId).first().map { it.id })
+    }
+
     @Test
     fun deletingContactRemovesItsGroupMembershipButKeepsGroupAndOtherMembers() = runBlocking {
         val contactDao = database.contactDao()

@@ -41,6 +41,36 @@ interface LocalConversationDao {
     @Query("SELECT local_contacts.* FROM local_contacts INNER JOIN local_conversation_members ON local_contacts.id = local_conversation_members.contactId WHERE local_conversation_members.conversationId = :conversationId ORDER BY local_contacts.displayName COLLATE NOCASE ASC")
     fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>>
 
+    @Query("SELECT type FROM local_conversations WHERE id = :conversationId LIMIT 1")
+    suspend fun conversationType(conversationId: String): String?
+
+    @Query("SELECT COUNT(*) FROM local_contacts WHERE id = :contactId")
+    suspend fun countContact(contactId: String): Int
+
+    @Query("SELECT COUNT(*) FROM local_conversation_members WHERE conversationId = :conversationId AND contactId = :contactId")
+    suspend fun countMembership(conversationId: String, contactId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertMember(member: LocalConversationMemberEntity)
+
+    @Transaction
+    suspend fun addGroupMember(conversationId: String, contactId: String, addedAt: Long): Boolean {
+        if (conversationType(conversationId) != "GROUP") return false
+        if (countContact(contactId) != 1) return false
+        if (countMembership(conversationId, contactId) != 0) return false
+        insertMember(LocalConversationMemberEntity(conversationId, contactId, addedAt = addedAt))
+        return true
+    }
+
+    @Query("DELETE FROM local_conversation_members WHERE conversationId = :conversationId AND contactId = :contactId")
+    suspend fun deleteMember(conversationId: String, contactId: String): Int
+
+    @Transaction
+    suspend fun removeGroupMember(conversationId: String, contactId: String): Boolean {
+        if (conversationType(conversationId) != "GROUP") return false
+        return deleteMember(conversationId, contactId) == 1
+    }
+
     @Query("UPDATE local_conversations SET title = :title, updatedAt = :updatedAt WHERE id = :conversationId")
     suspend fun rename(conversationId: String, title: String, updatedAt: Long): Int
 

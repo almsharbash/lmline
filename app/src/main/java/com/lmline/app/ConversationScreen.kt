@@ -46,6 +46,9 @@ internal fun ConversationScreen(
     name: String,
     availableChats: List<ConversationTarget>,
     repository: LocalMessageRepository,
+    isGroup: Boolean,
+    conversationRepository: LocalConversationRepository,
+    contactRepository: LocalContactRepository,
     onBack: () -> Unit
 ) {
     var backgroundUri by remember { mutableStateOf<Uri?>(null) }
@@ -56,6 +59,10 @@ internal fun ConversationScreen(
     var deletingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
     var forwardingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
     var selectedForwardChat by remember { mutableStateOf<String?>(null) }
+    var showGroupDetails by remember { mutableStateOf(false) }
+    var groupActionError by remember { mutableStateOf<String?>(null) }
+    val groupMembers by conversationRepository.observeGroupContacts(chatId).collectAsState(initial = emptyList())
+    val localContacts by contactRepository.observeContacts().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -102,9 +109,16 @@ internal fun ConversationScreen(
             ) {
                 Text(name.take(1), color = Color.White, fontWeight = FontWeight.Bold)
             }
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Column(
+                Modifier.weight(1f).padding(start = 10.dp)
+                    .then(if (isGroup) Modifier.clickable { groupActionError = null; showGroupDetails = true } else Modifier)
+            ) {
                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Lmline", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
+                Text(
+                    if (isGroup) "${groupMembers.size} أعضاء · إدارة المجموعة" else "Lmline",
+                    color = Color.White.copy(alpha = .75f),
+                    fontSize = 11.sp
+                )
             }
             // Call controls stay disabled until real-time call infrastructure exists.
             IconButton(onClick = { }, enabled = false) {
@@ -238,6 +252,65 @@ internal fun ConversationScreen(
             }
         }
         SnackbarHost(hostState = snackbarHostState)
+    }
+
+
+    if (showGroupDetails && isGroup) {
+        AlertDialog(
+            onDismissRequest = { showGroupDetails = false },
+            title = { Text("أعضاء المجموعة") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp)) {
+                    Text("الأعضاء الحاليون", fontWeight = FontWeight.SemiBold)
+                    if (groupMembers.isEmpty()) {
+                        Text("لا يوجد أعضاء حالياً.", color = LMLinePalette.textSecondary, fontSize = 12.sp)
+                    }
+                    groupMembers.forEach { member ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(member.displayName, modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { conversationRepository.removeGroupMember(chatId, member.id) }
+                                        .onFailure { groupActionError = "تعذرت إزالة العضو." }
+                                }
+                            }) { Text("إزالة", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                    HorizontalDivider()
+                    Spacer(Modifier.height(6.dp))
+                    Text("إضافة عضو", fontWeight = FontWeight.SemiBold)
+                    val addableContacts = localContacts.filter { candidate ->
+                        groupMembers.none { it.id == candidate.id }
+                    }
+                    if (addableContacts.isEmpty()) {
+                        Text("لا توجد جهات اتصال أخرى للإضافة.", color = LMLinePalette.textSecondary, fontSize = 12.sp)
+                    }
+                    addableContacts.forEach { contact ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(contact.displayName, modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { conversationRepository.addGroupMember(chatId, contact.id) }
+                                        .onFailure { groupActionError = "تعذرت إضافة العضو؛ ربما تغيرت بياناته." }
+                                }
+                            }) { Text("إضافة") }
+                        }
+                    }
+                    groupActionError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGroupDetails = false }) { Text("تم") }
+            }
+        )
     }
 
     editingMessage?.let { target ->

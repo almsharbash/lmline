@@ -22,10 +22,10 @@ class LmlineMessagingApiTest {
 
     @Test fun sendMessageUsesBearerTokenAndParsesResponse() {
         server.enqueue(MockResponse().setResponseCode(201).setBody(
-            """{"id":"m1","conversationId":"c1","senderId":"u1","clientMessageId":"client-1","body":"Hello","createdAt":"2026-12-22T10:00:00Z"}"""
+            """{"id":"m1","conversationId":"00000000-0000-4000-8000-000000000001","senderId":"u1","clientMessageId":"00000000-0000-4000-8000-000000000002","body":"Hello","createdAt":"2026-12-22T10:00:00Z"}"""
         ))
         val api = LmlineMessagingApi(server.url("/").toString(), { "test-token" })
-        val result = api.sendMessage("c1", "client-1", "Hello")
+        val result = api.sendMessage("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "Hello")
         val request = server.takeRequest()
         assertEquals("Bearer test-token", request.getHeader("Authorization"))
         assertEquals("POST", request.method)
@@ -36,7 +36,7 @@ class LmlineMessagingApiTest {
     @Test fun missingTokenIsRejectedBeforeNetworkRequest() {
         val api = LmlineMessagingApi(server.url("/").toString(), { null })
         val error = assertThrows(ApiException::class.java) {
-            api.getMessages("c1")
+            api.getMessages("00000000-0000-4000-8000-000000000001")
         }
         assertEquals(401, error.statusCode)
         assertEquals(0, server.requestCount)
@@ -48,7 +48,7 @@ class LmlineMessagingApiTest {
         ))
         val api = LmlineMessagingApi(server.url("/").toString(), { "test-token" })
         val error = assertThrows(ApiException::class.java) {
-            api.sendMessage("c1", "same-id", "different body")
+            api.sendMessage("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000003", "different body")
         }
         assertEquals(409, error.statusCode)
         assertEquals("IDEMPOTENCY_CONFLICT", error.code)

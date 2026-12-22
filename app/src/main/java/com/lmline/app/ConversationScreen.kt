@@ -48,6 +48,7 @@ internal fun ConversationScreen(
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
     val messages by repository.observeMessages(name).collectAsState(initial = emptyList())
 
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -55,13 +56,25 @@ internal fun ConversationScreen(
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
+            val permissionGranted = runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
+            }.isSuccess
+
+            if (permissionGranted) {
+                scope.launch {
+                    runCatching { repository.saveAttachment(name, uri.toString()) }
+                        .onFailure {
+                            snackbarHostState.showSnackbar("تعذر حفظ المرفق محلياً. حاول مرة أخرى.")
+                        }
+                }
+            } else {
+                scope.launch {
+                    snackbarHostState.showSnackbar("تعذر الاحتفاظ بصلاحية الوصول إلى الملف؛ لم يُحفظ المرفق.")
+                }
             }
-            scope.launch { repository.saveAttachment(name, uri.toString()) }
         }
     }
 
@@ -170,8 +183,13 @@ internal fun ConversationScreen(
                 onClick = {
                     if (message.isNotBlank()) {
                         val textToSave = message.trim()
-                        message = ""
-                        scope.launch { repository.saveText(name, textToSave) }
+                        scope.launch {
+                            runCatching { repository.saveText(name, textToSave) }
+                                .onSuccess { message = "" }
+                                .onFailure {
+                                    snackbarHostState.showSnackbar("تعذر حفظ الرسالة محلياً. لم تُحذف من مربع الكتابة.")
+                                }
+                        }
                     }
                 },
                 enabled = message.isNotBlank()
@@ -183,5 +201,6 @@ internal fun ConversationScreen(
                 )
             }
         }
+        SnackbarHost(hostState = snackbarHostState)
     }
 }

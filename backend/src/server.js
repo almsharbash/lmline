@@ -118,6 +118,30 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
         return reply.code(404).send({ error: { code: 'MEMBER_NOT_FOUND', message: 'One or more members do not have an existing account' } });
       }
 
+      if (kind === 'direct') {
+        // Serialize creation for this exact pair so simultaneous requests cannot
+        // create two direct conversations for the same users.
+        const pairKey = [...members].sort().join(':');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`direct:${pairKey}`]);
+        const existingDirect = await client.query(
+          `SELECT c.id, c.kind, c.title
+             FROM conversations c
+            WHERE c.kind = 'direct'
+              AND (SELECT count(*) FROM conversation_members cm
+                    WHERE cm.conversation_id = c.id) = 2
+              AND (SELECT count(*) FROM conversation_members cm
+                    WHERE cm.conversation_id = c.id
+                      AND cm.user_id = ANY($1::uuid[])) = 2
+            ORDER BY c.created_at ASC
+            LIMIT 1`,
+          [members]
+        );
+        if (existingDirect.rowCount) {
+          await client.query('COMMIT');
+          return reply.code(200).send(existingDirect.rows[0]);
+        }
+      }
+
       const result = await client.query(
         'INSERT INTO conversations (id, kind, title, created_by) VALUES ($1,$2,$3,$4) RETURNING id, kind, title',
         [id, kind, title, request.userId]);

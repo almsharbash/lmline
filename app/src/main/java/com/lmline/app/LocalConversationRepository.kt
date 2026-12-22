@@ -10,6 +10,7 @@ import java.util.UUID
 interface LocalConversationRepository {
     fun observeConversations(): Flow<List<LocalConversationEntity>>
     suspend fun createConversation(title: String, type: String = "DIRECT"): String
+    suspend fun openDirectConversation(contactId: String, title: String): String
     suspend fun renameConversation(conversationId: String, title: String)
     suspend fun createGroup(title: String, contactIds: List<String>): String
     fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>>
@@ -44,6 +45,19 @@ class RoomLocalConversationRepository(
         return id
     }
 
+
+    override suspend fun openDirectConversation(contactId: String, title: String): String {
+        require(contactId.isNotBlank()) { "Contact ID must not be blank" }
+        val normalizedTitle = title.trim()
+        require(normalizedTitle.isNotEmpty()) { "Conversation title must not be blank" }
+        require(normalizedTitle.length <= 60) { "Conversation title is too long" }
+        val now = System.currentTimeMillis()
+        val id = "chat_${UUID.randomUUID()}"
+        val conversation = LocalConversationEntity(id, normalizedTitle, "DIRECT", now, now)
+        val member = LocalConversationMemberEntity(id, contactId, addedAt = now)
+        return dao.getOrCreateDirectConversation(conversation, member)
+            ?: error("Contact does not exist or direct conversation could not be created")
+    }
 
     override fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>> =
         dao.observeGroupContacts(conversationId)

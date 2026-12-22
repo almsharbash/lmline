@@ -64,6 +64,7 @@ private fun LmlineApp(repository: LocalMessageRepository) {
     if (selected != null) {
         ConversationScreen(
             name = selected!!,
+            availableChats = chats.map { it.name },
             repository = repository,
             onBack = { selected = null }
         )

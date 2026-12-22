@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val BrandBlue = LMLinePalette.primary
-private data class Chat(val name: String, val preview: String, val time: String, val unread: Int = 0)
+private data class Chat(val id: String, val name: String, val preview: String, val time: String, val unread: Int = 0)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,15 +42,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun LmlineApp(repository: LocalMessageRepository) {
-    var selected by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf<Chat?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     val chats = remember {
         listOf(
-            Chat("أحمد", "أهلاً، كيف حالك؟", "10:42", 2),
-            Chat("العائلة", "سارة: وصلت الآن", "09:18", 4),
-            Chat("محمد", "تم إرسال الصورة", "أمس"),
-            Chat("فريق العمل", "موعدنا غداً إن شاء الله", "أمس")
+            Chat("chat_ahmad", "أحمد", "أهلاً، كيف حالك؟", "10:42", 2),
+            Chat("chat_family", "العائلة", "سارة: وصلت الآن", "09:18", 4),
+            Chat("chat_mohammad", "محمد", "تم إرسال الصورة", "أمس"),
+            Chat("chat_work", "فريق العمل", "موعدنا غداً إن شاء الله", "أمس")
         )
     }
     val filteredChats = remember(chats, searchQuery) {
@@ -63,8 +63,9 @@ private fun LmlineApp(repository: LocalMessageRepository) {
 
     if (selected != null) {
         ConversationScreen(
-            name = selected!!,
-            availableChats = chats.map { it.name },
+            chatId = selected!!.id,
+            name = selected!!.name,
+            availableChats = chats.map { ConversationTarget(it.id, it.name) },
             repository = repository,
             onBack = { selected = null }
         )
@@ -135,13 +136,13 @@ private fun LmlineApp(repository: LocalMessageRepository) {
                         }
                     } else {
                         LazyColumn {
-                            items(filteredChats, key = { it.name }) { chat ->
+                            items(filteredChats, key = { it.id }) { chat ->
                                 ConversationListItem(
                                     name = chat.name,
                                     preview = chat.preview,
                                     time = chat.time,
                                     unread = chat.unread,
-                                    onClick = { selected = chat.name }
+                                    onClick = { selected = chat }
                                 )
                             }
                         }

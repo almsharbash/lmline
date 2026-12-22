@@ -14,5 +14,9 @@ data class LocalMessageEntity(
     val text: String,
     val attachmentUri: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val deliveryState: String = "LOCAL_ONLY"
+    val deliveryState: String = "LOCAL_ONLY",
+    val replyToMessageId: Long? = null,
+    val forwardedFromMessageId: Long? = null,
+    val isPinned: Boolean = false,
+    val editedAt: Long? = null
 )

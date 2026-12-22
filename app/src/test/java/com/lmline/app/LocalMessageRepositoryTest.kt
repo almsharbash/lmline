@@ -79,6 +79,26 @@ class LocalMessageRepositoryTest {
     }
 
     @Test
+    fun saveTextRejectsBlankConversationId() = runBlocking {
+        val dao = FakeMessageDao()
+        val repository = RoomLocalMessageRepository(dao)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.saveText("  ", "message") }
+        }
+        assertTrue(dao.allMessages().isEmpty())
+    }
+
+    @Test
+    fun saveAttachmentRejectsBlankConversationId() = runBlocking {
+        val dao = FakeMessageDao()
+        val repository = RoomLocalMessageRepository(dao)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.saveAttachment("", "content://media/image/7") }
+        }
+        assertTrue(dao.allMessages().isEmpty())
+    }
+
+    @Test
     fun saveAttachmentStoresUriWithoutClaimingDelivery() = runBlocking {
         val dao = FakeMessageDao()
         val repository = RoomLocalMessageRepository(dao)

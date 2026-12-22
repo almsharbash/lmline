@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [LocalMessageEntity::class, LocalConversationEntity::class, LocalContactEntity::class, LocalConversationMemberEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class LMLineDatabase : RoomDatabase() {
@@ -77,6 +77,24 @@ abstract class LMLineDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE local_messages ADD COLUMN clientMessageId TEXT NOT NULL DEFAULT ''")
+                database.execSQL(
+                    """
+                    UPDATE local_messages
+                       SET clientMessageId = lower(
+                           substr(hex(randomblob(16)), 1, 8) || '-' ||
+                           substr(hex(randomblob(16)), 9, 4) || '-4' ||
+                           substr(hex(randomblob(16)), 14, 3) || '-8' ||
+                           substr(hex(randomblob(16)), 18, 3) || '-' ||
+                           substr(hex(randomblob(16)), 21, 12)
+                       )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile private var INSTANCE: LMLineDatabase? = null
 
         fun getInstance(context: Context): LMLineDatabase =
@@ -85,7 +103,7 @@ abstract class LMLineDatabase : RoomDatabase() {
                     context.applicationContext,
                     LMLineDatabase::class.java,
                     "lm_line_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
             }
     }
 }

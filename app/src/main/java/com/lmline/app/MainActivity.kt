@@ -31,14 +31,14 @@ class MainActivity : ComponentActivity() {
                 val repository = remember {
                     RoomLocalMessageRepository(LMLineDatabase.getInstance(this@MainActivity).messageDao())
                 }
-                LMLineApp(repository)
+                LmlineApp(repository)
             }
         }
     }
 }
 
 @Composable
-private fun LMLineApp(repository: LocalMessageRepository) {
+private fun LmlineApp(repository: LocalMessageRepository) {
     var selected by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     val chats = remember {
@@ -63,7 +63,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("LM Line", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("Lmline", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("مراسلة واتصال", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
                 }
                 IconButton(onClick = { tab = 3 }) {
@@ -113,7 +113,7 @@ private fun LMLineApp(repository: LocalMessageRepository) {
                 }
                 1 -> CenterLabel("الحالة — قيد التطوير")
                 2 -> CenterLabel("المكالمات — قيد التطوير")
-                else -> CenterLabel("إعدادات LM Line — قيد التطوير")
+                else -> CenterLabel("إعدادات Lmline — قيد التطوير")
             }
         }
     }

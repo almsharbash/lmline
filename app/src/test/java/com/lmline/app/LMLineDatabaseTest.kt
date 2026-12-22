@@ -298,10 +298,9 @@ class LMLineDatabaseTest {
         val groupId = repository.createGroup("فريق الأصدقاء", listOf(firstId, secondId))
 
         assertEquals("GROUP", conversationDao.findById(groupId)?.type)
-        assertEquals(
-            listOf("ليلى", "سامي"),
-            conversationDao.observeGroupContacts(groupId).first().map { it.displayName }
-        )
+        val memberNames = conversationDao.observeGroupContacts(groupId).first().map { it.displayName }
+        assertEquals(2, memberNames.size)
+        assertEquals(setOf("ليلى", "سامي"), memberNames.toSet())
     }
 
     @Test

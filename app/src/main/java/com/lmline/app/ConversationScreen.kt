@@ -1,6 +1,7 @@
 package com.lmline.app
 
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -34,9 +35,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Conversation UI backed by local persistence only.
- *
- * Network delivery and end-to-end encryption are intentionally not implied
- * by this screen; those capabilities require separate, tested data layers.
+ * Network delivery and end-to-end encryption are not implied by this screen.
  */
 @Composable
 internal fun ConversationScreen(
@@ -96,8 +95,7 @@ internal fun ConversationScreen(
                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Lmline", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
             }
-            // Calls remain visible as planned features, but are disabled until real call
-            // infrastructure is implemented; avoid presenting inert controls as functional.
+            // Call controls stay disabled until real-time call infrastructure exists.
             IconButton(onClick = { }, enabled = false) {
                 Icon(Icons.Default.VideoCall, "مكالمات الفيديو غير مفعلة بعد", tint = Color.White)
             }
@@ -131,7 +129,7 @@ internal fun ConversationScreen(
             ) {
                 item {
                     Text(
-                        "محادثة تجريبية — لم يتم تفعيل التشفير أو الإرسال الشبكي بعد",
+                        "المحادثات محفوظة على هذا الجهاز حالياً؛ الإرسال الشبكي والتشفير قيد التنفيذ",
                         Modifier.fillMaxWidth().padding(bottom = 12.dp),
                         color = LMLinePalette.textPrimary,
                         fontSize = 11.sp
@@ -146,15 +144,7 @@ internal fun ConversationScreen(
                             Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp))
                                 .background(LMLinePalette.outgoingBubble).padding(9.dp)
                         ) {
-                            if (item.attachmentUri != null) {
-                                AsyncImage(
-                                    model = Uri.parse(item.attachmentUri),
-                                    contentDescription = "صورة مرفقة",
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
-                                        .clip(RoundedCornerShape(8.dp)),
-                                    contentScale = ContentScale.Fit
-                                )
-                            }
+                            item.attachmentUri?.let { AttachmentPreview(uri = Uri.parse(it)) }
                             if (item.text.isNotBlank()) {
                                 Text(item.text, color = LMLinePalette.textPrimary)
                             }
@@ -168,8 +158,12 @@ internal fun ConversationScreen(
             Modifier.fillMaxWidth().background(LMLinePalette.canvas).padding(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { attachmentPicker.launch(arrayOf("image/*")) }) {
-                Icon(Icons.Default.AttachFile, "إرفاق صورة من المعرض", tint = LMLinePalette.primary)
+            IconButton(onClick = {
+                attachmentPicker.launch(
+                    arrayOf("image/*", "video/*", "audio/*", "application/pdf", "text/plain")
+                )
+            }) {
+                Icon(Icons.Default.AttachFile, "إرفاق صورة أو فيديو أو صوت أو مستند", tint = LMLinePalette.primary)
             }
             OutlinedTextField(
                 value = message,
@@ -202,5 +196,51 @@ internal fun ConversationScreen(
             }
         }
         SnackbarHost(hostState = snackbarHostState)
+    }
+}
+
+@Composable
+private fun AttachmentPreview(uri: Uri) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mimeType = remember(uri) { context.contentResolver.getType(uri).orEmpty() }
+    val displayName = remember(uri) {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull() ?: uri.lastPathSegment ?: "مرفق"
+    }
+
+    if (mimeType.startsWith("image/")) {
+        AsyncImage(
+            model = uri,
+            contentDescription = "صورة مرفقة: $displayName",
+            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .background(Color.White.copy(alpha = .65f)).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.AttachFile, contentDescription = null, tint = LMLinePalette.primary)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(displayName, color = LMLinePalette.textPrimary, fontWeight = FontWeight.Medium, maxLines = 2)
+                Text(
+                    when {
+                        mimeType.startsWith("video/") -> "فيديو"
+                        mimeType.startsWith("audio/") -> "ملف صوتي"
+                        mimeType == "application/pdf" -> "مستند PDF"
+                        mimeType.startsWith("text/") -> "ملف نصي"
+                        else -> "ملف مرفق"
+                    },
+                    color = LMLinePalette.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
     }
 }

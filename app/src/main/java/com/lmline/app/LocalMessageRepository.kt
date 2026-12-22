@@ -24,6 +24,7 @@ class RoomLocalMessageRepository(
         dao.observeForChat(chatId)
 
     override suspend fun saveText(chatId: String, text: String, replyToMessageId: Long?): Long {
+        require(chatId.isNotBlank()) { "Conversation ID must not be blank" }
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Message text must not be blank" }
         if (replyToMessageId != null) {
@@ -41,6 +42,7 @@ class RoomLocalMessageRepository(
     }
 
     override suspend fun saveAttachment(chatId: String, uri: String): Long {
+        require(chatId.isNotBlank()) { "Conversation ID must not be blank" }
         require(uri.isNotBlank()) { "Attachment URI must not be blank" }
         return dao.insert(
             LocalMessageEntity(chatId = chatId, text = "", attachmentUri = uri)

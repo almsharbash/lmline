@@ -33,6 +33,7 @@ class LmlineMessagingApi(
         .build()
 ) {
     private val baseUrl = baseUrl.trimEnd('/')
+    private val uuidPattern = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
     init {
         val parsed = this.baseUrl.toHttpUrlOrNull()
@@ -43,8 +44,8 @@ class LmlineMessagingApi(
     }
 
     fun sendMessage(conversationId: String, clientMessageId: String, body: String): RemoteMessage {
-        require(conversationId.isNotBlank())
-        require(clientMessageId.isNotBlank())
+        require(uuidPattern.matches(conversationId)) { "conversationId must be a UUID" }
+        require(uuidPattern.matches(clientMessageId)) { "clientMessageId must be a UUID" }
         require(body.isNotBlank() && body.length <= 10_000)
         val payload = JSONObject()
             .put("clientMessageId", clientMessageId)
@@ -57,8 +58,8 @@ class LmlineMessagingApi(
     }
 
     fun getMessages(conversationId: String, limit: Int = 50): List<RemoteMessage> {
-        require(conversationId.isNotBlank())
-        require(limit in 1..100)
+        require(uuidPattern.matches(conversationId)) { "conversationId must be a UUID" }
+        require(limit in 1..100
         val request = authorizedRequest(
             "$baseUrl/api/v1/conversations/$conversationId/messages?limit=$limit"
         ).get().build()

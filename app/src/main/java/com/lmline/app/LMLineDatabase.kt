@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [LocalMessageEntity::class],
-    version = 3,
+    entities = [LocalMessageEntity::class, LocalConversationEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class LMLineDatabase : RoomDatabase() {
@@ -35,6 +35,36 @@ abstract class LMLineDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS local_conversations (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        type TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                val seeds = listOf(
+                    "chat_ahmad" to "أحمد",
+                    "chat_family" to "العائلة",
+                    "chat_mohammad" to "محمد",
+                    "chat_work" to "فريق العمل"
+                )
+                seeds.forEach { (id, title) ->
+                    val safeTitle = title.replace("'", "''")
+                    database.execSQL(
+                        "INSERT OR IGNORE INTO local_conversations " +
+                            "(id, title, type, createdAt, updatedAt) " +
+                            "VALUES ('$id', '$safeTitle', 'DIRECT', 0, 0)"
+                    )
+                }
+            }
+        }
+
         @Volatile private var INSTANCE: LMLineDatabase? = null
 
         fun getInstance(context: Context): LMLineDatabase =
@@ -43,7 +73,7 @@ abstract class LMLineDatabase : RoomDatabase() {
                     context.applicationContext,
                     LMLineDatabase::class.java,
                     "lm_line_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }

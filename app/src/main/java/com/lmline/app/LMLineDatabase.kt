@@ -14,6 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 )
 abstract class LMLineDatabase : RoomDatabase() {
     abstract fun messageDao(): LocalMessageDao
+    abstract fun conversationDao(): LocalConversationDao
 
     companion object {
         internal val MIGRATION_1_2 = object : Migration(1, 2) {

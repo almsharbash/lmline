@@ -11,6 +11,8 @@ interface LocalConversationRepository {
     fun observeConversations(): Flow<List<LocalConversationEntity>>
     suspend fun createConversation(title: String, type: String = "DIRECT"): String
     suspend fun renameConversation(conversationId: String, title: String)
+    suspend fun createGroup(title: String, contactIds: List<String>): String
+    fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>>
     suspend fun deleteConversation(conversationId: String)
 }
 
@@ -37,6 +39,28 @@ class RoomLocalConversationRepository(
             createdAt = now,
             updatedAt = now
         )) != -1L) { "Could not create conversation" }
+        return id
+    }
+
+
+    override fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>> =
+        dao.observeGroupContacts(conversationId)
+
+    override suspend fun createGroup(title: String, contactIds: List<String>): String {
+        val normalizedTitle = title.trim()
+        require(normalizedTitle.isNotEmpty()) { "Group title must not be blank" }
+        require(normalizedTitle.length <= 60) { "Group title is too long" }
+        val ids = contactIds.distinct()
+        require(ids.isNotEmpty()) { "Select at least one contact" }
+        require(ids.all { it.isNotBlank() }) { "Contact IDs must not be blank" }
+        val now = System.currentTimeMillis()
+        val id = "chat_${UUID.randomUUID()}"
+        val members = ids.map { LocalConversationMemberEntity(id, it, addedAt = now) }
+        val created = dao.createGroup(
+            LocalConversationEntity(id, normalizedTitle, "GROUP", now, now),
+            members
+        )
+        check(created) { "One or more selected contacts no longer exist" }
         return id
     }
 

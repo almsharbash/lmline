@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -22,43 +23,54 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private val BrandBlue = LMLinePalette.primary
-private data class Chat(val id: String, val name: String, val preview: String, val time: String, val unread: Int = 0)
+private data class Chat(
+    val id: String,
+    val name: String,
+    val preview: String = "لا توجد رسائل بعد",
+    val time: String = "",
+    val unread: Int = 0
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             LMLineTheme {
-                val repository = remember {
-                    RoomLocalMessageRepository(LMLineDatabase.getInstance(this@MainActivity).messageDao())
+                val database = remember { LMLineDatabase.getInstance(this@MainActivity) }
+                val messageRepository = remember { RoomLocalMessageRepository(database.messageDao()) }
+                val conversationRepository = remember {
+                    RoomLocalConversationRepository(database.conversationDao())
                 }
-                LmlineApp(repository)
+                LmlineApp(messageRepository, conversationRepository)
             }
         }
     }
 }
 
 @Composable
-private fun LmlineApp(repository: LocalMessageRepository) {
+private fun LmlineApp(
+    repository: LocalMessageRepository,
+    conversationRepository: LocalConversationRepository
+) {
     var selected by remember { mutableStateOf<Chat?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
-    val chats = remember {
-        listOf(
-            Chat("chat_ahmad", "أحمد", "أهلاً، كيف حالك؟", "10:42", 2),
-            Chat("chat_family", "العائلة", "سارة: وصلت الآن", "09:18", 4),
-            Chat("chat_mohammad", "محمد", "تم إرسال الصورة", "أمس"),
-            Chat("chat_work", "فريق العمل", "موعدنا غداً إن شاء الله", "أمس")
-        )
+    var showNewConversation by remember { mutableStateOf(false) }
+    var newConversationTitle by remember { mutableStateOf("") }
+    var creationError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val storedConversations by conversationRepository.observeConversations()
+        .collectAsState(initial = emptyList())
+    val chats = remember(storedConversations) {
+        storedConversations.map { Chat(id = it.id, name = it.title) }
     }
     val filteredChats = remember(chats, searchQuery) {
         if (searchQuery.isBlank()) chats
-        else chats.filter {
-            it.name.contains(searchQuery.trim(), ignoreCase = true) ||
-                it.preview.contains(searchQuery.trim(), ignoreCase = true)
-        }
+        else chats.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
     }
 
     if (selected != null) {
@@ -114,7 +126,7 @@ private fun LmlineApp(repository: LocalMessageRepository) {
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                        placeholder = { Text("ابحث عن محادثة أو رسالة") },
+                        placeholder = { Text("ابحث عن محادثة") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "بحث") },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
@@ -130,21 +142,51 @@ private fun LmlineApp(repository: LocalMessageRepository) {
                             focusedContainerColor = LMLinePalette.surface
                         )
                     )
-                    if (filteredChats.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("لا توجد محادثات مطابقة", color = LMLinePalette.textSecondary)
-                        }
-                    } else {
-                        LazyColumn {
-                            items(filteredChats, key = { it.id }) { chat ->
-                                ConversationListItem(
-                                    name = chat.name,
-                                    preview = chat.preview,
-                                    time = chat.time,
-                                    unread = chat.unread,
-                                    onClick = { selected = chat }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (filteredChats.isEmpty()) {
+                            Column(
+                                Modifier.align(Alignment.Center).padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    if (searchQuery.isBlank()) "لا توجد محادثات حتى الآن"
+                                    else "لا توجد محادثات مطابقة",
+                                    color = LMLinePalette.textSecondary,
+                                    fontWeight = FontWeight.SemiBold
                                 )
+                                if (searchQuery.isBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        "أنشئ محادثة محلية للبدء. لن تُرسل رسائل إلى أشخاص آخرين قبل تفعيل الاتصال.",
+                                        color = LMLinePalette.textSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                }
                             }
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                items(filteredChats, key = { it.id }) { chat ->
+                                    ConversationListItem(
+                                        name = chat.name,
+                                        preview = chat.preview,
+                                        time = chat.time,
+                                        unread = chat.unread,
+                                        onClick = { selected = chat }
+                                    )
+                                }
+                            }
+                        }
+                        FloatingActionButton(
+                            onClick = {
+                                newConversationTitle = ""
+                                creationError = null
+                                showNewConversation = true
+                            },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
+                            containerColor = LMLinePalette.primary,
+                            contentColor = Color.White
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "إنشاء محادثة جديدة")
                         }
                     }
                 }
@@ -152,7 +194,63 @@ private fun LmlineApp(repository: LocalMessageRepository) {
                 2 -> CenterLabel("المكالمات — لم تُفعّل بعد")
                 else -> CenterLabel("إعدادات Lmline — قيد التنفيذ")
             }
+            SnackbarHost(hostState = snackbarHostState)
         }
+    }
+
+    if (showNewConversation) {
+        AlertDialog(
+            onDismissRequest = { showNewConversation = false },
+            title = { Text("محادثة جديدة") },
+            text = {
+                Column {
+                    Text(
+                        "أنشئ مساحة محادثة محلية على هذا الجهاز. إضافة جهات الاتصال والإرسال الشبكي ستأتي في مراحل لاحقة.",
+                        color = LMLinePalette.textSecondary,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = newConversationTitle,
+                        onValueChange = {
+                            newConversationTitle = it
+                            creationError = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("اسم المحادثة") },
+                        isError = creationError != null
+                    )
+                    creationError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            runCatching {
+                                conversationRepository.createConversation(newConversationTitle)
+                            }.onSuccess { id ->
+                                showNewConversation = false
+                                selected = Chat(id, newConversationTitle.trim())
+                            }.onFailure { error ->
+                                creationError = when {
+                                    newConversationTitle.isBlank() -> "أدخل اسم المحادثة أولاً."
+                                    newConversationTitle.trim().length > 60 -> "الاسم طويل؛ الحد الأقصى 60 حرفاً."
+                                    else -> "تعذر إنشاء المحادثة. حاول مرة أخرى."
+                                }
+                            }
+                        }
+                    },
+                    enabled = newConversationTitle.isNotBlank()
+                ) { Text("إنشاء") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewConversation = false }) { Text("إلغاء") }
+            }
+        )
     }
 }
 

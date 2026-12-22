@@ -116,6 +116,16 @@ class LocalMessageRepositoryTest {
     }
 
     @Test
+    fun forwardingToSourceConversationIsRejected() = runBlocking {
+        val repository = RoomLocalMessageRepository(FakeMessageDao())
+        val original = repository.saveText("chat-1", "same chat")
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.forwardMessage(original, "chat-1") }
+        }
+        Unit
+    }
+
+    @Test
     fun pinEditAndDeleteArePersisted() = runBlocking {
         val dao = FakeMessageDao()
         val repository = RoomLocalMessageRepository(dao)

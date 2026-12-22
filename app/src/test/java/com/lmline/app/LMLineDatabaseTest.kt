@@ -103,6 +103,70 @@ class LMLineDatabaseTest {
     }
 
     @Test
+    fun migrationTwoToThreeRekeysKnownChatsAndPreservesUnknownChats() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE local_messages (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            chatId TEXT NOT NULL,
+                            text TEXT NOT NULL,
+                            attachmentUri TEXT,
+                            createdAt INTEGER NOT NULL,
+                            deliveryState TEXT NOT NULL,
+                            replyToMessageId INTEGER,
+                            forwardedFromMessageId INTEGER,
+                            isPinned INTEGER NOT NULL DEFAULT 0,
+                            editedAt INTEGER
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_local_messages_chatId_createdAt ON local_messages(chatId, createdAt)"
+                    )
+                    val legacyChats = listOf("أحمد", "العائلة", "محمد", "فريق العمل", "custom-chat")
+                    legacyChats.forEachIndexed { index, chatId ->
+                        db.execSQL(
+                            "INSERT INTO local_messages (id, chatId, text, createdAt, deliveryState) " +
+                                "VALUES ($index, '$chatId', 'message-$index', $index, 'LOCAL_ONLY')"
+                        )
+                    }
+                }
+
+                override fun onUpgrade(
+                    db: androidx.sqlite.db.SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+
+        try {
+            val db = helper.writableDatabase
+            LMLineDatabase.MIGRATION_2_3.migrate(db)
+            val expected = listOf(
+                "chat_ahmad",
+                "chat_family",
+                "chat_mohammad",
+                "chat_work",
+                "custom-chat"
+            )
+            db.query("SELECT chatId FROM local_messages ORDER BY id").use { cursor ->
+                val actual = mutableListOf<String>()
+                while (cursor.moveToNext()) actual += cursor.getString(0)
+                assertEquals(expected, actual)
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
+    @Test
     fun insertedMessagesArePersistedAndOrderedPerChat() = runBlocking {
         dao.insert(LocalMessageEntity(chatId = "chat-a", text = "second", createdAt = 200))
         dao.insert(LocalMessageEntity(chatId = "chat-a", text = "first", createdAt = 100))

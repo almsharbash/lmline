@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ConversationScreen(
     name: String,
+    availableChats: List<String>,
     repository: LocalMessageRepository,
     onBack: () -> Unit
 ) {
@@ -50,7 +51,7 @@ internal fun ConversationScreen(
     var editDraft by remember { mutableStateOf("") }
     var deletingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
     var forwardingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
-    var forwardChatId by remember { mutableStateOf("") }
+    var selectedForwardChat by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -157,7 +158,7 @@ internal fun ConversationScreen(
                         },
                         onForward = {
                             forwardingMessage = item
-                            forwardChatId = ""
+                            selectedForwardChat = availableChats.firstOrNull { it != name }
                         },
                         onEdit = {
                             editingMessage = item
@@ -290,28 +291,40 @@ internal fun ConversationScreen(
             onDismissRequest = { forwardingMessage = null },
             title = { Text("إعادة توجيه الرسالة") },
             text = {
-                Column {
-                    Text("أدخل معرّف المحادثة المستهدفة كما يظهر داخل التطبيق.")
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = forwardChatId,
-                        onValueChange = { forwardChatId = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("معرّف المحادثة") },
-                        singleLine = true
-                    )
+                if (availableChats.none { it != name }) {
+                    Text("لا توجد محادثات أخرى متاحة لإعادة التوجيه.")
+                } else {
+                    Column {
+                        Text("اختر محادثة من القائمة:")
+                        Spacer(Modifier.height(8.dp))
+                        availableChats.filter { it != name }.forEach { chatName ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { selectedForwardChat = chatName }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedForwardChat == chatName,
+                                    onClick = { selectedForwardChat = chatName }
+                                )
+                                Text(chatName, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
+                        val destination = selectedForwardChat ?: return@TextButton
                         scope.launch {
-                            runCatching { repository.forwardMessage(target.id, forwardChatId.trim()) }
+                            runCatching { repository.forwardMessage(target.id, destination) }
                                 .onSuccess { forwardingMessage = null }
-                                .onFailure { reportFailure("تعذرت إعادة التوجيه. تحقق من معرّف المحادثة.") }
+                                .onFailure { reportFailure("تعذرت إعادة التوجيه إلى المحادثة المختارة.") }
                         }
                     },
-                    enabled = forwardChatId.isNotBlank()
+                    enabled = selectedForwardChat != null && selectedForwardChat != name
                 ) { Text("توجيه محلي") }
             },
             dismissButton = {

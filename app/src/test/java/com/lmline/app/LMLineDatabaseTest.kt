@@ -1,12 +1,16 @@
 package com.lmline.app
 
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +37,69 @@ class LMLineDatabaseTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+
+    @Test
+    fun migrationOneToTwoPreservesExistingMessagesAndAddsDefaultMetadata() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE local_messages (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            chatId TEXT NOT NULL,
+                            text TEXT NOT NULL,
+                            attachmentUri TEXT,
+                            createdAt INTEGER NOT NULL,
+                            deliveryState TEXT NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_local_messages_chatId_createdAt ON local_messages(chatId, createdAt)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO local_messages (id, chatId, text, attachmentUri, createdAt, deliveryState) " +
+                            "VALUES (41, 'legacy-chat', 'رسالة قديمة', NULL, 123456, 'LOCAL_ONLY')"
+                    )
+                }
+
+                override fun onUpgrade(
+                    db: androidx.sqlite.db.SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+
+        try {
+            val db = helper.writableDatabase
+            LMLineDatabase.MIGRATION_1_2.migrate(db)
+
+            db.query(
+                "SELECT id, chatId, text, createdAt, deliveryState, replyToMessageId, " +
+                    "forwardedFromMessageId, isPinned, editedAt FROM local_messages WHERE id = 41"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(41L, cursor.getLong(0))
+                assertEquals("legacy-chat", cursor.getString(1))
+                assertEquals("رسالة قديمة", cursor.getString(2))
+                assertEquals(123456L, cursor.getLong(3))
+                assertEquals("LOCAL_ONLY", cursor.getString(4))
+                assertTrue(cursor.isNull(5))
+                assertTrue(cursor.isNull(6))
+                assertFalse(cursor.getInt(7) != 0)
+                assertTrue(cursor.isNull(8))
+                assertFalse(cursor.moveToNext())
+            }
+        } finally {
+            helper.close()
+        }
     }
 
     @Test

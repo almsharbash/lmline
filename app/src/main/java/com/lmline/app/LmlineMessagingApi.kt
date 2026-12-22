@@ -1,5 +1,6 @@
 package com.lmline.app
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -34,7 +35,7 @@ class LmlineMessagingApi(
     private val baseUrl = baseUrl.trimEnd('/')
 
     init {
-        val parsed = okhttp3.HttpUrl.parse(this.baseUrl)
+        val parsed = this.baseUrl.toHttpUrlOrNull()
             ?: throw IllegalArgumentException("A valid API base URL is required")
         require(parsed.isHttps || parsed.host == "10.0.2.2" || parsed.host == "localhost") {
             "The API must use HTTPS outside local development"
@@ -69,7 +70,7 @@ class LmlineMessagingApi(
 
     private fun authorizedRequest(url: String): Request.Builder {
         val token = accessToken()?.takeIf { it.isNotBlank() }
-            ?: throw ApiException(401, "A valid access token is required")
+            ?: throw ApiException(401, "AUTH_REQUIRED", "A valid access token is required")
         return Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")

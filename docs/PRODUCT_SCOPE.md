@@ -1,7 +1,7 @@
-# LM Line — Product and engineering scope
+# Lmline — Product and engineering scope
 
 ## Product goal
-A polished, reliable messaging platform with a native Android client and a responsive web client. It should cover the interaction breadth users expect from leading messengers while maintaining an independent LM Line identity. This document is a delivery contract, not a claim that the features below already exist.
+A polished, reliable messaging platform with a native Android client and a responsive web client. It should cover the interaction breadth users expect from leading messengers while maintaining an independent Lmline identity. This document is a delivery contract, not a claim that the features below already exist.
 
 ## Core product areas
 - Account creation, phone-number verification, session management, account recovery and multi-device sessions.

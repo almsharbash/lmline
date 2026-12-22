@@ -5,6 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,7 +29,8 @@ internal fun ConversationListItem(
     preview: String,
     time: String,
     unread: Int,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onManageClick: () -> Unit
 ) {
     Column {
         Row(
@@ -84,6 +89,9 @@ internal fun ConversationListItem(
                         Text(text = unread.toString(), color = Color.White, fontSize = 11.sp)
                     }
                 }
+            }
+            IconButton(onClick = onManageClick) {
+                Icon(Icons.Default.MoreVert, contentDescription = "إدارة المحادثة", tint = LMLinePalette.textSecondary)
             }
         }
         HorizontalDivider(

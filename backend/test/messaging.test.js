@@ -145,6 +145,14 @@ test('two members can exchange persisted messages and retries do not duplicate',
   assert.equal(retry.statusCode, 201);
   assert.equal(first.json().id, retry.json().id);
 
+  const conflictingRetry = await app.inject({
+    method: 'POST', url: `/api/v1/conversations/${conversationId}/messages`,
+    headers: { authorization: `Bearer ${tokenA}` },
+    payload: { clientMessageId, body: 'Different content using the same id' }
+  });
+  assert.equal(conflictingRetry.statusCode, 409);
+  assert.equal(conflictingRetry.json().error.code, 'IDEMPOTENCY_CONFLICT');
+
   const history = await app.inject({
     method: 'GET', url: `/api/v1/conversations/${conversationId}/messages`,
     headers: { authorization: `Bearer ${tokenB}` }

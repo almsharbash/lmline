@@ -170,9 +170,16 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
          VALUES ($1,$2,$3,$4,$5)
          ON CONFLICT (conversation_id, sender_id, client_message_id)
          DO UPDATE SET client_message_id = EXCLUDED.client_message_id
+         WHERE messages.body = EXCLUDED.body
          RETURNING id, conversation_id AS "conversationId", sender_id AS "senderId",
                    client_message_id AS "clientMessageId", kind, body, created_at AS "createdAt"`,
         [randomUUID(), request.params.id, request.userId, clientMessageId, body.trim()]);
+      if (!result.rowCount) {
+        await client.query('ROLLBACK');
+        return reply.code(409).send({
+          error: { code: 'IDEMPOTENCY_CONFLICT', message: 'This clientMessageId was already used with different message content' }
+        });
+      }
       await client.query('COMMIT');
       const message = result.rows[0];
       for (const socket of listeners.get(request.params.id) ?? []) {

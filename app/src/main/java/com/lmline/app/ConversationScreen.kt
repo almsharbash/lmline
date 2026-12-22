@@ -94,7 +94,7 @@ internal fun ConversationScreen(
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("LM Line", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
+                Text("Lmline", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
             }
             // Calls remain visible as planned features, but are disabled until real call
             // infrastructure is implemented; avoid presenting inert controls as functional.

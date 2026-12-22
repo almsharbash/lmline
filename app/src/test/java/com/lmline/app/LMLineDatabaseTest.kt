@@ -264,4 +264,24 @@ class LMLineDatabaseTest {
             dao.observeForChat("chat-b").first().map { it.text }
         )
     }
+    @Test
+    fun deletingConversationAtomicallyRemovesOnlyItsMessagesAndRegistryEntry() = runBlocking {
+        val conversations = database.conversationDao()
+        val messages = database.messageDao()
+        conversations.insert(LocalConversationEntity(id = "chat-delete", title = "Remove"))
+        conversations.insert(LocalConversationEntity(id = "chat-keep", title = "Keep"))
+        messages.insert(LocalMessageEntity(chatId = "chat-delete", text = "remove"))
+        messages.insert(LocalMessageEntity(chatId = "chat-keep", text = "preserve"))
+
+        assertEquals(1, conversations.deleteConversation("chat-delete"))
+
+        assertEquals(null, conversations.findById("chat-delete"))
+        assertNotNull(conversations.findById("chat-keep"))
+        assertTrue(messages.observeForChat("chat-delete").first().isEmpty())
+        assertEquals(
+            listOf("preserve"),
+            messages.observeForChat("chat-keep").first().map { it.text }
+        )
+    }
+
 }

@@ -86,6 +86,9 @@ private fun LmlineApp(
             name = selected!!.name,
             availableChats = chats.map { ConversationTarget(it.id, it.name) },
             repository = repository,
+            isGroup = storedConversations.firstOrNull { it.id == selected!!.id }?.type == "GROUP",
+            conversationRepository = conversationRepository,
+            contactRepository = contactRepository,
             onBack = { selected = null }
         )
     } else {

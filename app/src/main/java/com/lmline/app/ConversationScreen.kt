@@ -83,11 +83,13 @@ internal fun ConversationScreen(
                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("LM Line", color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
             }
-            IconButton(onClick = { }) {
-                Icon(Icons.Default.VideoCall, "مكالمة فيديو", tint = Color.White)
+            // Calls remain visible as planned features, but are disabled until real call
+            // infrastructure is implemented; avoid presenting inert controls as functional.
+            IconButton(onClick = { }, enabled = false) {
+                Icon(Icons.Default.VideoCall, "مكالمات الفيديو غير مفعلة بعد", tint = Color.White)
             }
-            IconButton(onClick = { }) {
-                Icon(Icons.Default.Call, "اتصال", tint = Color.White)
+            IconButton(onClick = { }, enabled = false) {
+                Icon(Icons.Default.Call, "المكالمات الصوتية غير مفعلة بعد", tint = Color.White)
             }
             IconButton(onClick = { backgroundPicker.launch("image/*") }) {
                 Icon(Icons.Default.Photo, "تغيير خلفية المحادثة", tint = Color.White)

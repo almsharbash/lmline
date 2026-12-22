@@ -133,6 +133,14 @@ test('two members can exchange persisted messages and retries do not duplicate',
   });
   assert.equal(created.statusCode, 201);
 
+  const duplicateDirect = await app.inject({
+    method: 'POST', url: '/api/v1/conversations',
+    headers: { authorization: `Bearer ${tokenA}` },
+    payload: { id: randomUUID(), kind: 'direct', memberIds: [userB] }
+  });
+  assert.equal(duplicateDirect.statusCode, 200);
+  assert.equal(duplicateDirect.json().id, conversationId);
+
   const clientMessageId = randomUUID();
   const send = () => app.inject({
     method: 'POST', url: `/api/v1/conversations/${conversationId}/messages`,

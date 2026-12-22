@@ -50,6 +50,7 @@ class RoomLocalMessageRepository(
     override suspend fun forwardMessage(messageId: Long, targetChatId: String): Long {
         require(targetChatId.isNotBlank()) { "Target conversation must not be blank" }
         val source = requireNotNull(dao.findById(messageId)) { "Message does not exist" }
+        require(targetChatId != source.chatId) { "Target conversation must differ from source" }
         return dao.insert(
             source.copy(
                 id = 0,

@@ -6,8 +6,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalMessageRepositoryTest {
@@ -21,8 +24,33 @@ class LocalMessageRepositoryTest {
             return id
         }
 
+        override suspend fun findById(messageId: Long): LocalMessageEntity? =
+            state.value.firstOrNull { it.id == messageId }
+
         override fun observeForChat(chatId: String): Flow<List<LocalMessageEntity>> =
             state.map { messages -> messages.filter { it.chatId == chatId } }
+
+        override suspend fun setPinned(messageId: Long, pinned: Boolean): Int {
+            if (findById(messageId) == null) return 0
+            state.value = state.value.map {
+                if (it.id == messageId) it.copy(isPinned = pinned) else it
+            }
+            return 1
+        }
+
+        override suspend fun editText(messageId: Long, text: String, editedAt: Long): Int {
+            if (findById(messageId) == null) return 0
+            state.value = state.value.map {
+                if (it.id == messageId) it.copy(text = text, editedAt = editedAt) else it
+            }
+            return 1
+        }
+
+        override suspend fun deleteMessage(messageId: Long): Int {
+            val before = state.value.size
+            state.value = state.value.filterNot { it.id == messageId }
+            return before - state.value.size
+        }
 
         override suspend fun deleteForChat(chatId: String) {
             state.value = state.value.filterNot { it.chatId == chatId }
@@ -35,9 +63,7 @@ class LocalMessageRepositoryTest {
     fun saveTextTrimsTextAndMarksMessageLocalOnly() = runBlocking {
         val dao = FakeMessageDao()
         val repository = RoomLocalMessageRepository(dao)
-
         val id = repository.saveText("chat-1", "  مرحباً  ")
-
         assertEquals(1L, id)
         assertEquals("مرحباً", dao.allMessages().single().text)
         assertEquals("LOCAL_ONLY", dao.allMessages().single().deliveryState)
@@ -46,7 +72,6 @@ class LocalMessageRepositoryTest {
     @Test
     fun saveTextRejectsBlankInput() = runBlocking {
         val repository = RoomLocalMessageRepository(FakeMessageDao())
-
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repository.saveText("chat-1", "   ") }
         }
@@ -57,12 +82,52 @@ class LocalMessageRepositoryTest {
     fun saveAttachmentStoresUriWithoutClaimingDelivery() = runBlocking {
         val dao = FakeMessageDao()
         val repository = RoomLocalMessageRepository(dao)
-
         repository.saveAttachment("chat-1", "content://media/image/7")
-
         val saved = dao.allMessages().single()
         assertEquals("content://media/image/7", saved.attachmentUri)
         assertEquals("LOCAL_ONLY", saved.deliveryState)
+    }
+
+    @Test
+    fun replyMustTargetMessageInSameConversation() = runBlocking {
+        val dao = FakeMessageDao()
+        val repository = RoomLocalMessageRepository(dao)
+        val original = repository.saveText("chat-1", "original")
+        val reply = repository.saveText("chat-1", "reply", original)
+        assertEquals(original, dao.allMessages().first { it.id == reply }.replyToMessageId)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.saveText("chat-2", "invalid reply", original) }
+        }
+        Unit
+    }
+
+    @Test
+    fun forwardCreatesLocalCopyAndKeepsSourceReference() = runBlocking {
+        val dao = FakeMessageDao()
+        val repository = RoomLocalMessageRepository(dao)
+        val original = repository.saveText("chat-1", "forward me")
+        val forwarded = repository.forwardMessage(original, "chat-2")
+        val copy = dao.allMessages().first { it.id == forwarded }
+        assertEquals("chat-2", copy.chatId)
+        assertEquals("forward me", copy.text)
+        assertEquals(original, copy.forwardedFromMessageId)
+        assertEquals("LOCAL_ONLY", copy.deliveryState)
+        assertFalse(copy.isPinned)
+    }
+
+    @Test
+    fun pinEditAndDeleteArePersisted() = runBlocking {
+        val dao = FakeMessageDao()
+        val repository = RoomLocalMessageRepository(dao)
+        val id = repository.saveText("chat-1", "before")
+        repository.setPinned(id, true)
+        repository.editText(id, " after ")
+        val updated = dao.allMessages().single()
+        assertTrue(updated.isPinned)
+        assertEquals("after", updated.text)
+        assertNotNull(updated.editedAt)
+        repository.deleteMessage(id)
+        assertTrue(dao.allMessages().isEmpty())
     }
 
     @Test
@@ -71,22 +136,18 @@ class LocalMessageRepositoryTest {
         val repository = RoomLocalMessageRepository(dao)
         repository.saveText("chat-1", "one")
         repository.saveText("chat-2", "two")
-
         repository.deleteConversationMessages("chat-1")
-
         assertEquals(listOf("chat-2"), dao.allMessages().map { it.chatId })
         assertNull(dao.allMessages().firstOrNull { it.chatId == "chat-1" })
     }
+
     @Test
     fun observeMessagesIsScopedToRequestedChat() = runBlocking {
         val dao = FakeMessageDao()
         val repository = RoomLocalMessageRepository(dao)
         repository.saveText("chat-1", "first")
         repository.saveText("chat-2", "second")
-
         val observed = repository.observeMessages("chat-1").first()
-
         assertEquals(listOf("first"), observed.map { it.text })
     }
-
 }

@@ -45,10 +45,20 @@ internal fun ConversationScreen(
 ) {
     var backgroundUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf("") }
+    var replyTarget by remember { mutableStateOf<LocalMessageEntity?>(null) }
+    var editingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var deletingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
+    var forwardingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
+    var forwardChatId by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val messages by repository.observeMessages(name).collectAsState(initial = emptyList())
+
+    fun reportFailure(messageText: String) {
+        scope.launch { snackbarHostState.showSnackbar(messageText) }
+    }
 
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) backgroundUri = uri
@@ -65,14 +75,10 @@ internal fun ConversationScreen(
             if (permissionGranted) {
                 scope.launch {
                     runCatching { repository.saveAttachment(name, uri.toString()) }
-                        .onFailure {
-                            snackbarHostState.showSnackbar("تعذر حفظ المرفق محلياً. حاول مرة أخرى.")
-                        }
+                        .onFailure { reportFailure("تعذر حفظ المرفق محلياً. حاول مرة أخرى.") }
                 }
             } else {
-                scope.launch {
-                    snackbarHostState.showSnackbar("تعذر الاحتفاظ بصلاحية الوصول إلى الملف؛ لم يُحفظ المرفق.")
-                }
+                reportFailure("تعذر الاحتفاظ بصلاحية الوصول إلى الملف؛ لم يُحفظ المرفق.")
             }
         }
     }
@@ -136,21 +142,48 @@ internal fun ConversationScreen(
                     )
                 }
                 items(messages, key = { it.id }) { item ->
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Column(
-                            Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp))
-                                .background(LMLinePalette.outgoingBubble).padding(9.dp)
-                        ) {
-                            item.attachmentUri?.let { AttachmentPreview(uri = Uri.parse(it)) }
-                            if (item.text.isNotBlank()) {
-                                Text(item.text, color = LMLinePalette.textPrimary)
-                            }
-                        }
+                    val replyText = item.replyToMessageId?.let { replyId ->
+                        messages.firstOrNull { it.id == replyId }?.text
                     }
+                    MessageBubble(
+                        message = item,
+                        replyText = replyText,
+                        onReply = { replyTarget = item },
+                        onTogglePin = {
+                            scope.launch {
+                                runCatching { repository.setPinned(item.id, !item.isPinned) }
+                                    .onFailure { reportFailure("تعذر تغيير حالة تثبيت الرسالة.") }
+                            }
+                        },
+                        onForward = {
+                            forwardingMessage = item
+                            forwardChatId = ""
+                        },
+                        onEdit = {
+                            editingMessage = item
+                            editDraft = item.text
+                        },
+                        onDelete = { deletingMessage = item }
+                    )
                 }
+            }
+        }
+
+        if (replyTarget != null) {
+            Row(
+                Modifier.fillMaxWidth().background(LMLinePalette.outgoingBubble).padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("رد على رسالة", color = LMLinePalette.primary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(
+                        replyTarget?.text?.ifBlank { "مرفق" } ?: "",
+                        color = LMLinePalette.textPrimary,
+                        maxLines = 1,
+                        fontSize = 12.sp
+                    )
+                }
+                TextButton(onClick = { replyTarget = null }) { Text("إلغاء") }
             }
         }
 
@@ -177,11 +210,15 @@ internal fun ConversationScreen(
                 onClick = {
                     if (message.isNotBlank()) {
                         val textToSave = message.trim()
+                        val replyId = replyTarget?.id
                         scope.launch {
-                            runCatching { repository.saveText(name, textToSave) }
-                                .onSuccess { message = "" }
+                            runCatching { repository.saveText(name, textToSave, replyId) }
+                                .onSuccess {
+                                    message = ""
+                                    replyTarget = null
+                                }
                                 .onFailure {
-                                    snackbarHostState.showSnackbar("تعذر حفظ الرسالة محلياً. لم تُحذف من مربع الكتابة.")
+                                    reportFailure("تعذر حفظ الرسالة محلياً. لم تُحذف من مربع الكتابة.")
                                 }
                         }
                     }
@@ -196,6 +233,171 @@ internal fun ConversationScreen(
             }
         }
         SnackbarHost(hostState = snackbarHostState)
+    }
+
+    editingMessage?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text("تعديل الرسالة") },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نص الرسالة") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            runCatching { repository.editText(target.id, editDraft) }
+                                .onSuccess { editingMessage = null }
+                                .onFailure { reportFailure("تعذر تعديل الرسالة.") }
+                        }
+                    },
+                    enabled = editDraft.isNotBlank()
+                ) { Text("حفظ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMessage = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    deletingMessage?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingMessage = null },
+            title = { Text("حذف الرسالة؟") },
+            text = { Text("سيتم حذف هذه الرسالة من هذا الجهاز فقط.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { repository.deleteMessage(target.id) }
+                            .onSuccess { deletingMessage = null }
+                            .onFailure { reportFailure("تعذر حذف الرسالة.") }
+                    }
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingMessage = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    forwardingMessage?.let { target ->
+        AlertDialog(
+            onDismissRequest = { forwardingMessage = null },
+            title = { Text("إعادة توجيه الرسالة") },
+            text = {
+                Column {
+                    Text("أدخل معرّف المحادثة المستهدفة كما يظهر داخل التطبيق.")
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = forwardChatId,
+                        onValueChange = { forwardChatId = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("معرّف المحادثة") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            runCatching { repository.forwardMessage(target.id, forwardChatId.trim()) }
+                                .onSuccess { forwardingMessage = null }
+                                .onFailure { reportFailure("تعذرت إعادة التوجيه. تحقق من معرّف المحادثة.") }
+                        }
+                    },
+                    enabled = forwardChatId.isNotBlank()
+                ) { Text("توجيه محلي") }
+            },
+            dismissButton = {
+                TextButton(onClick = { forwardingMessage = null }) { Text("إلغاء") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MessageBubble(
+    message: LocalMessageEntity,
+    replyText: String?,
+    onReply: () -> Unit,
+    onTogglePin: () -> Unit,
+    onForward: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember(message.id) { mutableStateOf(false) }
+
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.End
+    ) {
+        Row(
+            modifier = Modifier.widthIn(max = 300.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
+        ) {
+            Column(
+                Modifier.weight(1f, fill = false).clip(RoundedCornerShape(12.dp))
+                    .background(LMLinePalette.outgoingBubble).padding(9.dp)
+            ) {
+                if (message.isPinned) {
+                    Text("رسالة مثبتة", color = LMLinePalette.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                if (message.forwardedFromMessageId != null) {
+                    Text("رسالة معاد توجيهها", color = LMLinePalette.textSecondary, fontSize = 10.sp)
+                }
+                if (message.replyToMessageId != null) {
+                    Text(
+                        replyText?.let { "رد: $it" } ?: "رد على رسالة سابقة",
+                        color = LMLinePalette.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 2
+                    )
+                }
+                message.attachmentUri?.let { AttachmentPreview(uri = Uri.parse(it)) }
+                if (message.text.isNotBlank()) {
+                    Text(message.text, color = LMLinePalette.textPrimary)
+                }
+                if (message.editedAt != null) {
+                    Text("تم التعديل", color = LMLinePalette.textSecondary, fontSize = 9.sp)
+                }
+            }
+            Box {
+                TextButton(onClick = { menuExpanded = true }, contentPadding = PaddingValues(horizontal = 5.dp)) {
+                    Text("⋮", color = LMLinePalette.primary, fontSize = 20.sp)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("رد") },
+                        onClick = { menuExpanded = false; onReply() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (message.isPinned) "إلغاء التثبيت" else "تثبيت") },
+                        onClick = { menuExpanded = false; onTogglePin() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("إعادة توجيه") },
+                        onClick = { menuExpanded = false; onForward() }
+                    )
+                    if (message.attachmentUri == null) {
+                        DropdownMenuItem(
+                            text = { Text("تعديل") },
+                            onClick = { menuExpanded = false; onEdit() }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("حذف") },
+                        onClick = { menuExpanded = false; onDelete() }
+                    )
+                }
+            }
+        }
     }
 }
 

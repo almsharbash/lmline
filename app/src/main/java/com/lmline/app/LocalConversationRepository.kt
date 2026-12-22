@@ -13,6 +13,8 @@ interface LocalConversationRepository {
     suspend fun renameConversation(conversationId: String, title: String)
     suspend fun createGroup(title: String, contactIds: List<String>): String
     fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>>
+    suspend fun addGroupMember(conversationId: String, contactId: String)
+    suspend fun removeGroupMember(conversationId: String, contactId: String)
     suspend fun deleteConversation(conversationId: String)
 }
 
@@ -45,6 +47,22 @@ class RoomLocalConversationRepository(
 
     override fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>> =
         dao.observeGroupContacts(conversationId)
+
+    override suspend fun addGroupMember(conversationId: String, contactId: String) {
+        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
+        require(contactId.isNotBlank()) { "Contact ID must not be blank" }
+        check(dao.addGroupMember(conversationId, contactId, System.currentTimeMillis())) {
+            "Conversation is not a group, contact is missing, or contact is already a member"
+        }
+    }
+
+    override suspend fun removeGroupMember(conversationId: String, contactId: String) {
+        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
+        require(contactId.isNotBlank()) { "Contact ID must not be blank" }
+        check(dao.removeGroupMember(conversationId, contactId)) {
+            "Conversation is not a group or member does not exist"
+        }
+    }
 
     override suspend fun createGroup(title: String, contactIds: List<String>): String {
         val normalizedTitle = title.trim()

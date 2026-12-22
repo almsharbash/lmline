@@ -61,6 +61,11 @@ private fun LmlineApp(
     var showNewConversation by remember { mutableStateOf(false) }
     var newConversationTitle by remember { mutableStateOf("") }
     var creationError by remember { mutableStateOf<String?>(null) }
+    var managedChat by remember { mutableStateOf<Chat?>(null) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var renameTitle by remember { mutableStateOf("") }
+    var managementError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val storedConversations by conversationRepository.observeConversations()
@@ -171,7 +176,12 @@ private fun LmlineApp(
                                         preview = chat.preview,
                                         time = chat.time,
                                         unread = chat.unread,
-                                        onClick = { selected = chat }
+                                        onClick = { selected = chat },
+                                        onManageClick = {
+                                            managedChat = chat
+                                            renameTitle = chat.name
+                                            managementError = null
+                                        }
                                     )
                                 }
                             }
@@ -252,6 +262,108 @@ private fun LmlineApp(
             }
         )
     }
+
+    if (managedChat != null && !showRenameDialog && !showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { managedChat = null },
+            title = { Text(managedChat!!.name) },
+            text = { Text("إدارة هذه المحادثة المحلية") },
+            confirmButton = {
+                TextButton(onClick = {
+                    renameTitle = managedChat!!.name
+                    managementError = null
+                    showRenameDialog = true
+                }) { Text("إعادة التسمية") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        managementError = null
+                        showDeleteDialog = true
+                    }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { managedChat = null }) { Text("إلغاء") }
+                }
+            }
+        )
+    }
+
+    if (showRenameDialog && managedChat != null) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false; managedChat = null },
+            title = { Text("إعادة تسمية المحادثة") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = renameTitle,
+                        onValueChange = { renameTitle = it; managementError = null },
+                        singleLine = true,
+                        label = { Text("الاسم الجديد") },
+                        isError = managementError != null
+                    )
+                    managementError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = renameTitle.isNotBlank(),
+                    onClick = {
+                        val target = managedChat ?: return@TextButton
+                        scope.launch {
+                            runCatching { conversationRepository.renameConversation(target.id, renameTitle) }
+                                .onSuccess {
+                                    selected = null
+                                    showRenameDialog = false
+                                    managedChat = null
+                                }
+                                .onFailure {
+                                    managementError = when {
+                                        renameTitle.isBlank() -> "أدخل اسماً صالحاً."
+                                        renameTitle.trim().length > 60 -> "الحد الأقصى 60 حرفاً."
+                                        else -> "تعذرت إعادة التسمية. حاول مجدداً."
+                                    }
+                                }
+                        }
+                    }
+                ) { Text("حفظ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false; managedChat = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    if (showDeleteDialog && managedChat != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false; managedChat = null },
+            title = { Text("حذف المحادثة؟") },
+            text = {
+                Text("سيتم حذف «${managedChat!!.name}» ورسائلها المحفوظة على هذا الجهاز. لا يمكن التراجع عن هذا الإجراء.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = managedChat ?: return@TextButton
+                        scope.launch {
+                            runCatching { conversationRepository.deleteConversation(target.id) }
+                                .onSuccess {
+                                    if (selected?.id == target.id) selected = null
+                                    showDeleteDialog = false
+                                    managedChat = null
+                                    snackbarHostState.showSnackbar("تم حذف المحادثة من هذا الجهاز")
+                                }
+                                .onFailure {
+                                    managementError = "تعذر حذف المحادثة. حاول مجدداً."
+                                }
+                        }
+                    }
+                ) { Text("حذف نهائياً", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false; managedChat = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
 }
 
 @Composable

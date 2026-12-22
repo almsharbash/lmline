@@ -8,8 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,6 +44,7 @@ class MainActivity : ComponentActivity() {
 private fun LmlineApp(repository: LocalMessageRepository) {
     var selected by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
     val chats = remember {
         listOf(
             Chat("أحمد", "أهلاً، كيف حالك؟", "10:42", 2),
@@ -48,6 +52,13 @@ private fun LmlineApp(repository: LocalMessageRepository) {
             Chat("محمد", "تم إرسال الصورة", "أمس"),
             Chat("فريق العمل", "موعدنا غداً إن شاء الله", "أمس")
         )
+    }
+    val filteredChats = remember(chats, searchQuery) {
+        if (searchQuery.isBlank()) chats
+        else chats.filter {
+            it.name.contains(searchQuery.trim(), ignoreCase = true) ||
+                it.preview.contains(searchQuery.trim(), ignoreCase = true)
+        }
     }
 
     if (selected != null) {
@@ -59,12 +70,12 @@ private fun LmlineApp(repository: LocalMessageRepository) {
     } else {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             Row(
-                Modifier.fillMaxWidth().background(BrandBlue).padding(horizontal = 16.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().background(BrandBlue).padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Lmline", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Text("مراسلة واتصال", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
+                    Text("تواصل أقرب، أينما كنت", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
                 }
                 IconButton(onClick = { tab = 3 }) {
                     Icon(Icons.Default.Settings, "الإعدادات", tint = Color.White)
@@ -76,7 +87,10 @@ private fun LmlineApp(repository: LocalMessageRepository) {
             Row(Modifier.fillMaxWidth().background(BrandBlue)) {
                 listOf("المحادثات", "الحالة", "المكالمات").forEachIndexed { index, label ->
                     Column(
-                        Modifier.weight(1f).clickable { tab = index }.padding(vertical = 12.dp),
+                        Modifier.weight(1f).clickable {
+                            tab = index
+                            searchQuery = ""
+                        }.padding(vertical = 11.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -93,27 +107,48 @@ private fun LmlineApp(repository: LocalMessageRepository) {
                 }
             }
             when (tab) {
-                0 -> LazyColumn {
-                    item {
-                        Text(
-                            "بحث في المحادثات",
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            color = LMLinePalette.textSecondary
+                0 -> {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        placeholder = { Text("ابحث عن محادثة أو رسالة") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "بحث") },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "مسح البحث")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = LMLinePalette.surfaceVariant,
+                            focusedContainerColor = LMLinePalette.surface
                         )
-                    }
-                    items(chats) { chat ->
-                        ConversationListItem(
-                            name = chat.name,
-                            preview = chat.preview,
-                            time = chat.time,
-                            unread = chat.unread,
-                            onClick = { selected = chat.name }
-                        )
+                    )
+                    if (filteredChats.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("لا توجد محادثات مطابقة", color = LMLinePalette.textSecondary)
+                        }
+                    } else {
+                        LazyColumn {
+                            items(filteredChats, key = { it.name }) { chat ->
+                                ConversationListItem(
+                                    name = chat.name,
+                                    preview = chat.preview,
+                                    time = chat.time,
+                                    unread = chat.unread,
+                                    onClick = { selected = chat.name }
+                                )
+                            }
+                        }
                     }
                 }
-                1 -> CenterLabel("الحالة — قيد التطوير")
-                2 -> CenterLabel("المكالمات — قيد التطوير")
-                else -> CenterLabel("إعدادات Lmline — قيد التطوير")
+                1 -> CenterLabel("الحالة — لم تُفعّل بعد")
+                2 -> CenterLabel("المكالمات — لم تُفعّل بعد")
+                else -> CenterLabel("إعدادات Lmline — قيد التنفيذ")
             }
         }
     }

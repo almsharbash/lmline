@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [LocalMessageEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LMLineDatabase : RoomDatabase() {
@@ -25,6 +25,16 @@ abstract class LMLineDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Preserve existing demo conversations while moving storage away from display names.
+                database.execSQL("UPDATE local_messages SET chatId = 'chat_ahmad' WHERE chatId = 'أحمد'")
+                database.execSQL("UPDATE local_messages SET chatId = 'chat_family' WHERE chatId = 'العائلة'")
+                database.execSQL("UPDATE local_messages SET chatId = 'chat_mohammad' WHERE chatId = 'محمد'")
+                database.execSQL("UPDATE local_messages SET chatId = 'chat_work' WHERE chatId = 'فريق العمل'")
+            }
+        }
+
         @Volatile private var INSTANCE: LMLineDatabase? = null
 
         fun getInstance(context: Context): LMLineDatabase =
@@ -33,7 +43,7 @@ abstract class LMLineDatabase : RoomDatabase() {
                     context.applicationContext,
                     LMLineDatabase::class.java,
                     "lm_line_local.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }

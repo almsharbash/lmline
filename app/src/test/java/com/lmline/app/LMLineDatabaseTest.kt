@@ -351,6 +351,24 @@ class LMLineDatabaseTest {
     }
 
     @Test
+    fun openingSameContactReusesItsDirectConversationWithoutMergingDifferentContacts() = runBlocking {
+        val contactDao = database.contactDao()
+        val conversationDao = database.conversationDao()
+        contactDao.insert(LocalContactEntity(id = "contact-a", displayName = "سامي"))
+        contactDao.insert(LocalContactEntity(id = "contact-b", displayName = "سامي"))
+        val repository = RoomLocalConversationRepository(conversationDao)
+
+        val firstOpen = repository.openDirectConversation("contact-a", "سامي")
+        val secondOpen = repository.openDirectConversation("contact-a", "سامي")
+        val otherContactOpen = repository.openDirectConversation("contact-b", "سامي")
+
+        assertEquals(firstOpen, secondOpen)
+        assertTrue(firstOpen != otherContactOpen)
+        assertEquals(2, conversationDao.observeAll().first().size)
+        assertEquals("DIRECT", conversationDao.findById(firstOpen)?.type)
+    }
+
+    @Test
     fun deletingContactRemovesItsGroupMembershipButKeepsGroupAndOtherMembers() = runBlocking {
         val contactDao = database.contactDao()
         val conversationDao = database.conversationDao()

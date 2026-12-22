@@ -167,6 +167,78 @@ class LMLineDatabaseTest {
     }
 
     @Test
+    fun migrationThreeToFourCreatesConversationRegistryAndPreservesLegacyMessageIds() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(3) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE local_messages (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            chatId TEXT NOT NULL,
+                            text TEXT NOT NULL,
+                            attachmentUri TEXT,
+                            createdAt INTEGER NOT NULL,
+                            deliveryState TEXT NOT NULL,
+                            replyToMessageId INTEGER,
+                            forwardedFromMessageId INTEGER,
+                            isPinned INTEGER NOT NULL DEFAULT 0,
+                            editedAt INTEGER
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_local_messages_chatId_createdAt ON local_messages(chatId, createdAt)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO local_messages (id, chatId, text, createdAt, deliveryState) " +
+                            "VALUES (77, 'chat_ahmad', 'رسالة محفوظة', 1234, 'LOCAL_ONLY')"
+                    )
+                }
+
+                override fun onUpgrade(
+                    db: androidx.sqlite.db.SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+
+        try {
+            val db = helper.writableDatabase
+            LMLineDatabase.MIGRATION_3_4.migrate(db)
+
+            db.query(
+                "SELECT id, title, type FROM local_conversations ORDER BY id"
+            ).use { cursor ->
+                val conversations = mutableListOf<Triple<String, String, String>>()
+                while (cursor.moveToNext()) {
+                    conversations += Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))
+                }
+                assertEquals(
+                    listOf(
+                        Triple("chat_ahmad", "أحمد", "DIRECT"),
+                        Triple("chat_family", "العائلة", "DIRECT"),
+                        Triple("chat_mohammad", "محمد", "DIRECT"),
+                        Triple("chat_work", "فريق العمل", "DIRECT")
+                    ),
+                    conversations
+                )
+            }
+            db.query("SELECT chatId, text FROM local_messages WHERE id = 77").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("chat_ahmad", cursor.getString(0))
+                assertEquals("رسالة محفوظة", cursor.getString(1))
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
+    @Test
     fun insertedMessagesArePersistedAndOrderedPerChat() = runBlocking {
         dao.insert(LocalMessageEntity(chatId = "chat-a", text = "second", createdAt = 200))
         dao.insert(LocalMessageEntity(chatId = "chat-a", text = "first", createdAt = 100))

@@ -41,6 +41,22 @@ interface LocalConversationDao {
     @Query("SELECT local_contacts.* FROM local_contacts INNER JOIN local_conversation_members ON local_contacts.id = local_conversation_members.contactId WHERE local_conversation_members.conversationId = :conversationId ORDER BY local_contacts.displayName COLLATE NOCASE ASC")
     fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>>
 
+    @Query("SELECT local_conversations.id FROM local_conversations INNER JOIN local_conversation_members ON local_conversations.id = local_conversation_members.conversationId WHERE local_conversations.type = 'DIRECT' AND local_conversation_members.contactId = :contactId ORDER BY local_conversations.createdAt ASC LIMIT 1")
+    suspend fun findDirectConversationId(contactId: String): String?
+
+    @Transaction
+    suspend fun getOrCreateDirectConversation(
+        conversation: LocalConversationEntity,
+        member: LocalConversationMemberEntity
+    ): String? {
+        if (countContact(member.contactId) != 1) return null
+        findDirectConversationId(member.contactId)?.let { return it }
+        if (conversation.type != "DIRECT" || conversation.id != member.conversationId) return null
+        if (insert(conversation) == -1L) return null
+        insertMember(member)
+        return conversation.id
+    }
+
     @Query("SELECT type FROM local_conversations WHERE id = :conversationId LIMIT 1")
     suspend fun conversationType(conversationId: String): String?
 

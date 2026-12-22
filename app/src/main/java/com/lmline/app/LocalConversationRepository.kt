@@ -11,6 +11,7 @@ interface LocalConversationRepository {
     fun observeConversations(): Flow<List<LocalConversationEntity>>
     suspend fun createConversation(title: String, type: String = "DIRECT"): String
     suspend fun renameConversation(conversationId: String, title: String)
+    suspend fun deleteConversation(conversationId: String)
 }
 
 class RoomLocalConversationRepository(
@@ -37,6 +38,13 @@ class RoomLocalConversationRepository(
             updatedAt = now
         )) != -1L) { "Could not create conversation" }
         return id
+    }
+
+    override suspend fun deleteConversation(conversationId: String) {
+        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
+        check(dao.deleteConversation(conversationId) == 1) {
+            "Conversation does not exist"
+        }
     }
 
     override suspend fun renameConversation(conversationId: String, title: String) {

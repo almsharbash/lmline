@@ -16,6 +16,7 @@ abstract class LMLineDatabase : RoomDatabase() {
     abstract fun messageDao(): LocalMessageDao
     abstract fun conversationDao(): LocalConversationDao
     abstract fun contactDao(): LocalContactDao
+    abstract fun remoteConversationBindingDao(): RemoteConversationBindingDao
 
     companion object {
         internal val MIGRATION_1_2 = object : Migration(1, 2) {

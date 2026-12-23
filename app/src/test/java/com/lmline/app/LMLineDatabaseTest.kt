@@ -553,4 +553,54 @@ class LMLineDatabaseTest {
         assertTrue(deviceMessages.observeMessages(groupId).first().isEmpty())
     }
 
+
+    @Test
+    fun migrationNineToTenPreservesMembersAndAddsScopeToCompositePrimaryKey() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(9) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE local_conversations (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, ownerScopeId TEXT NOT NULL DEFAULT 'local:device')")
+                    db.execSQL("CREATE TABLE local_contacts (id TEXT NOT NULL PRIMARY KEY, displayName TEXT NOT NULL, phoneNumber TEXT, note TEXT, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, ownerScopeId TEXT NOT NULL DEFAULT 'local:device')")
+                    db.execSQL("CREATE TABLE local_conversation_members (conversationId TEXT NOT NULL, contactId TEXT NOT NULL, role TEXT NOT NULL, addedAt INTEGER NOT NULL, ownerScopeId TEXT NOT NULL DEFAULT 'local:device', PRIMARY KEY(conversationId, contactId), FOREIGN KEY(conversationId) REFERENCES local_conversations(id) ON DELETE CASCADE, FOREIGN KEY(contactId) REFERENCES local_contacts(id) ON DELETE CASCADE)")
+                    db.execSQL("CREATE INDEX index_local_conversation_members_contactId ON local_conversation_members(contactId)")
+                    db.execSQL("CREATE INDEX index_local_conversation_members_ownerScopeId ON local_conversation_members(ownerScopeId)")
+                    db.execSQL("INSERT INTO local_conversations (id, title, type, createdAt, updatedAt) VALUES ('chat-legacy', 'مجموعة قديمة', 'GROUP', 10, 20)")
+                    db.execSQL("INSERT INTO local_contacts (id, displayName, createdAt, updatedAt) VALUES ('contact-legacy', 'عضو قديم', 10, 20)")
+                    db.execSQL("INSERT INTO local_conversation_members (conversationId, contactId, role, addedAt) VALUES ('chat-legacy', 'contact-legacy', 'ADMIN', 30)")
+                }
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+        try {
+            val db = helper.writableDatabase
+            LMLineDatabase.MIGRATION_9_10.migrate(db)
+            db.query("SELECT conversationId, contactId, ownerScopeId, role, addedAt FROM local_conversation_members").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("chat-legacy", cursor.getString(0))
+                assertEquals("contact-legacy", cursor.getString(1))
+                assertEquals(LocalDataScope.DEVICE_LOCAL, cursor.getString(2))
+                assertEquals("ADMIN", cursor.getString(3))
+                assertEquals(30L, cursor.getLong(4))
+                assertFalse(cursor.moveToNext())
+            }
+            db.query("PRAGMA table_info('local_conversation_members')").use { cursor ->
+                val primaryKeyColumns = mutableListOf<Pair<Int, String>>()
+                while (cursor.moveToNext()) {
+                    val position = cursor.getInt(5)
+                    if (position > 0) primaryKeyColumns += position to cursor.getString(1)
+                }
+                assertEquals(listOf("conversationId", "contactId", "ownerScopeId"), primaryKeyColumns.sortedBy { it.first }.map { it.second })
+            }
+            db.query("PRAGMA index_info('index_local_conversation_members_contactId')").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("contactId", cursor.getString(2))
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
 }

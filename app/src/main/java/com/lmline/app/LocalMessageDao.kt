@@ -30,19 +30,21 @@ interface LocalMessageDao {
     @Query("""
         UPDATE local_messages
            SET deliveryState = 'SENT'
-         WHERE id = :messageId AND ownerScopeId = 'local:device' AND deliveryState = 'LOCAL_ONLY'
+         WHERE id = :messageId
+           AND ownerScopeId = 'local:device'
+           AND deliveryState = 'LOCAL_ONLY'
     """)
     suspend fun markSent(messageId: Long): Int
 
-    @Query("UPDATE local_messages SET isPinned = :pinned WHERE id = :messageId AND ownerScopeId = 'local:device')
+    @Query("UPDATE local_messages SET isPinned = :pinned WHERE id = :messageId AND ownerScopeId = 'local:device'")
     suspend fun setPinned(messageId: Long, pinned: Boolean): Int
 
-    @Query("UPDATE local_messages SET text = :text, editedAt = :editedAt WHERE id = :messageId")
+    @Query("UPDATE local_messages SET text = :text, editedAt = :editedAt WHERE id = :messageId AND ownerScopeId = 'local:device'")
     suspend fun editText(messageId: Long, text: String, editedAt: Long): Int
 
-    @Query("DELETE FROM local_messages WHERE id = :messageId")
+    @Query("DELETE FROM local_messages WHERE id = :messageId AND ownerScopeId = 'local:device'")
     suspend fun deleteMessage(messageId: Long): Int
 
-    @Query("DELETE FROM local_messages WHERE chatId = :chatId AND ownerScopeId = 'local:device')
+    @Query("DELETE FROM local_messages WHERE chatId = :chatId AND ownerScopeId = 'local:device'")
     suspend fun deleteForChat(chatId: String)
 }

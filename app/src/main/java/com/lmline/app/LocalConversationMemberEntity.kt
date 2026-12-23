@@ -21,7 +21,7 @@ import androidx.room.Index
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("contactId")]
+    indices = [Index("contactId"), Index("ownerScopeId")]
 )
 data class LocalConversationMemberEntity(
     val conversationId: String,

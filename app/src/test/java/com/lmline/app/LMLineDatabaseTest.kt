@@ -468,4 +468,64 @@ class LMLineDatabaseTest {
         }
     }
 
+    @Test
+    fun messageQueriesAndMutationsCannotAccessAnotherScope() = runBlocking {
+        val localId = dao.insert(
+            LocalMessageEntity(chatId = "scope-chat", text = "local", ownerScopeId = LocalDataScope.DEVICE_LOCAL)
+        )
+        val foreignId = dao.insert(
+            LocalMessageEntity(chatId = "scope-chat", text = "foreign", ownerScopeId = "account:another-user")
+        )
+
+        assertEquals(listOf("local"), dao.observeForChat("scope-chat").first().map { it.text })
+        assertNotNull(dao.findById(localId))
+        assertEquals(null, dao.findById(foreignId))
+        assertEquals(0, dao.editText(foreignId, "tampered", 123L))
+        assertEquals(0, dao.setPinned(foreignId, true))
+        assertEquals(0, dao.deleteMessage(foreignId))
+        assertEquals("foreign", database.openHelper.writableDatabase.query(
+            "SELECT text FROM local_messages WHERE id = $foreignId"
+        ).use { cursor -> cursor.moveToFirst(); cursor.getString(0) })
+    }
+
+    @Test
+    fun conversationQueriesAndMutationsCannotAccessAnotherScope() = runBlocking {
+        val conversations = database.conversationDao()
+        conversations.insert(
+            LocalConversationEntity(id = "scope-local", title = "محلية", ownerScopeId = LocalDataScope.DEVICE_LOCAL)
+        )
+        conversations.insert(
+            LocalConversationEntity(id = "scope-foreign", title = "خاصة بحساب آخر", ownerScopeId = "account:another-user")
+        )
+
+        assertEquals(listOf("scope-local"), conversations.observeAll().first().map { it.id })
+        assertNotNull(conversations.findById("scope-local"))
+        assertEquals(null, conversations.findById("scope-foreign"))
+        assertEquals(0, conversations.rename("scope-foreign", "تغيير غير مسموح", 500L))
+        assertEquals(0, conversations.deleteConversation("scope-foreign"))
+        assertEquals("خاصة بحساب آخر", database.openHelper.writableDatabase.query(
+            "SELECT title FROM local_conversations WHERE id = 'scope-foreign'"
+        ).use { cursor -> cursor.moveToFirst(); cursor.getString(0) })
+    }
+
+    @Test
+    fun contactQueriesAndMutationsCannotAccessAnotherScope() = runBlocking {
+        val contacts = database.contactDao()
+        contacts.insert(
+            LocalContactEntity(id = "contact-local-scope", displayName = "محلي", ownerScopeId = LocalDataScope.DEVICE_LOCAL)
+        )
+        contacts.insert(
+            LocalContactEntity(id = "contact-foreign-scope", displayName = "حساب آخر", ownerScopeId = "account:another-user")
+        )
+
+        assertEquals(listOf("contact-local-scope"), contacts.observeAll().first().map { it.id })
+        assertNotNull(contacts.findById("contact-local-scope"))
+        assertEquals(null, contacts.findById("contact-foreign-scope"))
+        assertEquals(0, contacts.update("contact-foreign-scope", "تغيير", null, null, 600L))
+        assertEquals(0, contacts.delete("contact-foreign-scope"))
+        assertEquals("حساب آخر", database.openHelper.writableDatabase.query(
+            "SELECT displayName FROM local_contacts WHERE id = 'contact-foreign-scope'"
+        ).use { cursor -> cursor.moveToFirst(); cursor.getString(0) })
+    }
+
 }

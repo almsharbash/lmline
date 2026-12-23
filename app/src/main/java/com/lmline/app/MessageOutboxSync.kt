@@ -38,12 +38,28 @@ class MessageOutboxSync(
 
         for (message in pending) {
             try {
-                sender.sendMessage(
+                val acknowledgement = sender.sendMessage(
                     remoteConversationId,
                     message.clientMessageId,
                     message.text
                 )
-                repository.markSent(message.id)
+                if (acknowledgement.conversationId != remoteConversationId ||
+                    acknowledgement.clientMessageId != message.clientMessageId ||
+                    acknowledgement.body != message.text
+                ) {
+                    throw ApiException(
+                        0,
+                        "INVALID_ACKNOWLEDGEMENT",
+                        "The server acknowledgement does not match the queued message"
+                    )
+                }
+                if (!repository.markSent(message.id)) {
+                    throw ApiException(
+                        0,
+                        "LOCAL_STATE_CHANGED",
+                        "The message changed before its server acknowledgement was saved"
+                    )
+                }
                 sent++
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -386,4 +386,86 @@ class LMLineDatabaseTest {
         assertEquals("مجموعة", conversationDao.findById(groupId)?.title)
     }
 
+    @Test
+    fun migrationEightToNinePreservesMessagesAndAssignsDeviceLocalScope() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(8) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE local_messages (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            chatId TEXT NOT NULL,
+                            text TEXT NOT NULL,
+                            attachmentUri TEXT,
+                            createdAt INTEGER NOT NULL,
+                            deliveryState TEXT NOT NULL,
+                            clientMessageId TEXT NOT NULL DEFAULT '',
+                            replyToMessageId INTEGER,
+                            forwardedFromMessageId INTEGER,
+                            isPinned INTEGER NOT NULL DEFAULT 0,
+                            editedAt INTEGER
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_local_messages_chatId_createdAt ON local_messages(chatId, createdAt)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO local_messages (id, chatId, text, createdAt, deliveryState, clientMessageId) " +
+                            "VALUES (88, 'legacy-chat', 'رسالة قبل الترحيل', 9876, 'LOCAL_ONLY', 'legacy-client-id')"
+                    )
+                }
+
+                override fun onUpgrade(
+                    db: androidx.sqlite.db.SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+
+        try {
+            val db = helper.writableDatabase
+            LMLineDatabase.MIGRATION_8_9.migrate(db)
+
+            db.query(
+                "SELECT id, chatId, text, createdAt, deliveryState, clientMessageId, ownerScopeId " +
+                    "FROM local_messages WHERE id = 88"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(88L, cursor.getLong(0))
+                assertEquals("legacy-chat", cursor.getString(1))
+                assertEquals("رسالة قبل الترحيل", cursor.getString(2))
+                assertEquals(9876L, cursor.getLong(3))
+                assertEquals("LOCAL_ONLY", cursor.getString(4))
+                assertEquals("legacy-client-id", cursor.getString(5))
+                assertEquals(LocalDataScope.DEVICE_LOCAL, cursor.getString(6))
+                assertFalse(cursor.moveToNext())
+            }
+
+            db.execSQL(
+                "INSERT INTO local_messages (chatId, text, createdAt, deliveryState, clientMessageId) " +
+                    "VALUES ('new-chat', 'رسالة جديدة', 9999, 'LOCAL_ONLY', 'new-client-id')"
+            )
+            db.query(
+                "SELECT ownerScopeId FROM local_messages WHERE chatId = 'new-chat'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(LocalDataScope.DEVICE_LOCAL, cursor.getString(0))
+            }
+
+            db.query("PRAGMA index_info('index_local_messages_ownerScopeId_chatId_createdAt')").use { cursor ->
+                val columns = mutableListOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(2)
+                assertEquals(listOf("ownerScopeId", "chatId", "createdAt"), columns)
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
 }

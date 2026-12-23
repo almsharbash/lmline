@@ -25,50 +25,50 @@ class LocalMessageRepositoryTest {
             return id
         }
 
-        override suspend fun findById(messageId: Long): LocalMessageEntity? =
-            state.value.firstOrNull { it.id == messageId }
+        override suspend fun findById(messageId: Long, scopeId: String): LocalMessageEntity? =
+            state.value.firstOrNull { it.id == messageId && it.ownerScopeId == scopeId }
 
-        override fun observeForChat(chatId: String): Flow<List<LocalMessageEntity>> =
-            state.map { messages -> messages.filter { it.chatId == chatId } }
+        override fun observeForChat(chatId: String, scopeId: String): Flow<List<LocalMessageEntity>> =
+            state.map { messages -> messages.filter { it.chatId == chatId && it.ownerScopeId == scopeId } }
 
-        override suspend fun getPendingTextMessages(chatId: String): List<LocalMessageEntity> =
+        override suspend fun getPendingTextMessages(chatId: String, scopeId: String): List<LocalMessageEntity> =
             state.value.filter {
-                it.chatId == chatId && it.deliveryState == "LOCAL_ONLY" &&
+                it.chatId == chatId && it.ownerScopeId == scopeId && it.deliveryState == "LOCAL_ONLY" &&
                     it.attachmentUri == null && it.text.isNotBlank()
             }
 
-        override suspend fun markSent(messageId: Long): Int {
-            if (findById(messageId)?.deliveryState != "LOCAL_ONLY") return 0
+        override suspend fun markSent(messageId: Long, scopeId: String): Int {
+            if (findById(messageId, scopeId)?.deliveryState != "LOCAL_ONLY") return 0
             state.value = state.value.map {
                 if (it.id == messageId) it.copy(deliveryState = "SENT") else it
             }
             return 1
         }
 
-        override suspend fun setPinned(messageId: Long, pinned: Boolean): Int {
-            if (findById(messageId) == null) return 0
+        override suspend fun setPinned(messageId: Long, pinned: Boolean, scopeId: String): Int {
+            if (findById(messageId, scopeId) == null) return 0
             state.value = state.value.map {
-                if (it.id == messageId) it.copy(isPinned = pinned) else it
+                if (it.id == messageId && it.ownerScopeId == scopeId) it.copy(isPinned = pinned) else it
             }
             return 1
         }
 
-        override suspend fun editText(messageId: Long, text: String, editedAt: Long): Int {
-            if (findById(messageId) == null) return 0
+        override suspend fun editText(messageId: Long, text: String, editedAt: Long, scopeId: String): Int {
+            if (findById(messageId, scopeId) == null) return 0
             state.value = state.value.map {
-                if (it.id == messageId) it.copy(text = text, editedAt = editedAt) else it
+                if (it.id == messageId && it.ownerScopeId == scopeId) it.copy(text = text, editedAt = editedAt) else it
             }
             return 1
         }
 
-        override suspend fun deleteMessage(messageId: Long): Int {
+        override suspend fun deleteMessage(messageId: Long, scopeId: String): Int {
             val before = state.value.size
-            state.value = state.value.filterNot { it.id == messageId }
+            state.value = state.value.filterNot { it.id == messageId && it.ownerScopeId == scopeId }
             return before - state.value.size
         }
 
-        override suspend fun deleteForChat(chatId: String) {
-            state.value = state.value.filterNot { it.chatId == chatId }
+        override suspend fun deleteForChat(chatId: String, scopeId: String) {
+            state.value = state.value.filterNot { it.chatId == chatId && it.ownerScopeId == scopeId }
         }
 
         fun allMessages(): List<LocalMessageEntity> = state.value

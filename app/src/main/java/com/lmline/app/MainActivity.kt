@@ -40,11 +40,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             LMLineTheme {
                 val database = remember { LMLineDatabase.getInstance(this@MainActivity) }
-                val messageRepository = remember { RoomLocalMessageRepository(database.messageDao()) }
+                val dataScopeProvider = remember { DeviceLocalDataScopeProvider }
+                val messageRepository = remember { RoomLocalMessageRepository(database.messageDao(), dataScopeProvider) }
                 val conversationRepository = remember {
-                    RoomLocalConversationRepository(database.conversationDao())
+                    RoomLocalConversationRepository(database.conversationDao(), dataScopeProvider)
                 }
-                val contactRepository = remember { RoomLocalContactRepository(database.contactDao()) }
+                val contactRepository = remember { RoomLocalContactRepository(database.contactDao(), dataScopeProvider) }
                 LmlineApp(messageRepository, conversationRepository, contactRepository)
             }
         }

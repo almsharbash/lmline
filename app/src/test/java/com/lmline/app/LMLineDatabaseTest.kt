@@ -528,4 +528,29 @@ class LMLineDatabaseTest {
         ).use { cursor -> cursor.moveToFirst(); cursor.getString(0) })
     }
 
+
+    @Test
+    fun repositoriesUseInjectedScopeAndKeepDeviceDataSeparate() = runBlocking {
+        val accountScope = LocalDataScopeProvider { "account:test-user" }
+        val accountContacts = RoomLocalContactRepository(database.contactDao(), accountScope)
+        val accountConversations = RoomLocalConversationRepository(database.conversationDao(), accountScope)
+        val accountMessages = RoomLocalMessageRepository(database.messageDao(), accountScope)
+
+        val contactId = accountContacts.createContact("حساب تجريبي")
+        val groupId = accountConversations.createGroup("مجموعة الحساب", listOf(contactId))
+        accountMessages.saveText(groupId, "رسالة ضمن النطاق")
+
+        assertEquals(listOf("حساب تجريبي"), accountContacts.observeContacts().first().map { it.displayName })
+        assertEquals(listOf(groupId), accountConversations.observeConversations().first().map { it.id })
+        assertEquals(listOf("رسالة ضمن النطاق"), accountMessages.observeMessages(groupId).first().map { it.text })
+        assertEquals(listOf("حساب تجريبي"), accountConversations.observeGroupContacts(groupId).first().map { it.displayName })
+
+        val deviceContacts = RoomLocalContactRepository(database.contactDao())
+        val deviceConversations = RoomLocalConversationRepository(database.conversationDao())
+        val deviceMessages = RoomLocalMessageRepository(database.messageDao())
+        assertTrue(deviceContacts.observeContacts().first().isEmpty())
+        assertTrue(deviceConversations.observeConversations().first().isEmpty())
+        assertTrue(deviceMessages.observeMessages(groupId).first().isEmpty())
+    }
+
 }

@@ -6,20 +6,10 @@ import androidx.room.Index
 
 @Entity(
     tableName = "local_conversation_members",
-    primaryKeys = ["conversationId", "contactId"],
+    primaryKeys = ["conversationId", "contactId", "ownerScopeId"],
     foreignKeys = [
-        ForeignKey(
-            entity = LocalConversationEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["conversationId"],
-            onDelete = ForeignKey.CASCADE
-        ),
-        ForeignKey(
-            entity = LocalContactEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["contactId"],
-            onDelete = ForeignKey.CASCADE
-        )
+        ForeignKey(entity = LocalConversationEntity::class, parentColumns = ["id"], childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = LocalContactEntity::class, parentColumns = ["id"], childColumns = ["contactId"], onDelete = ForeignKey.CASCADE)
     ],
     indices = [Index("contactId"), Index("ownerScopeId")]
 )

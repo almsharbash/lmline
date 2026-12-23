@@ -12,7 +12,7 @@ object LocalDataScope { const val DEVICE_LOCAL = "local:device" }
 
 @Database(
     entities = [LocalMessageEntity::class, LocalConversationEntity::class, LocalContactEntity::class, LocalConversationMemberEntity::class, RemoteConversationBindingEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class LMLineDatabase : RoomDatabase() {
@@ -138,6 +138,34 @@ abstract class LMLineDatabase : RoomDatabase() {
             }
         }
 
+
+        internal val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE local_conversation_members_new (
+                        conversationId TEXT NOT NULL,
+                        contactId TEXT NOT NULL,
+                        ownerScopeId TEXT NOT NULL DEFAULT 'local:device',
+                        role TEXT NOT NULL,
+                        addedAt INTEGER NOT NULL,
+                        PRIMARY KEY(conversationId, contactId, ownerScopeId),
+                        FOREIGN KEY(conversationId) REFERENCES local_conversations(id) ON DELETE CASCADE,
+                        FOREIGN KEY(contactId) REFERENCES local_contacts(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "INSERT INTO local_conversation_members_new (conversationId, contactId, ownerScopeId, role, addedAt) " +
+                        "SELECT conversationId, contactId, ownerScopeId, role, addedAt FROM local_conversation_members"
+                )
+                database.execSQL("DROP TABLE local_conversation_members")
+                database.execSQL("ALTER TABLE local_conversation_members_new RENAME TO local_conversation_members")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_conversation_members_contactId ON local_conversation_members(contactId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_conversation_members_ownerScopeId ON local_conversation_members(ownerScopeId)")
+            }
+        }
+
         @Volatile private var INSTANCE: LMLineDatabase? = null
 
         fun getInstance(context: Context): LMLineDatabase =
@@ -146,7 +174,7 @@ abstract class LMLineDatabase : RoomDatabase() {
                     context.applicationContext,
                     LMLineDatabase::class.java,
                     "lm_line_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
             }
     }
 }

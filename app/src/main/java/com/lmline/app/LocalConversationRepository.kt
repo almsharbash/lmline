@@ -3,10 +3,6 @@ package com.lmline.app
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
-/**
- * Registry of conversations stored on this device.
- * Creating an entry does not create a remote account or invite another person.
- */
 interface LocalConversationRepository {
     fun observeConversations(): Flow<List<LocalConversationEntity>>
     suspend fun createConversation(title: String, type: String = "DIRECT"): String
@@ -20,31 +16,26 @@ interface LocalConversationRepository {
 }
 
 class RoomLocalConversationRepository(
-    private val dao: LocalConversationDao
+    private val dao: LocalConversationDao,
+    private val scopeProvider: LocalDataScopeProvider = DeviceLocalDataScopeProvider
 ) : LocalConversationRepository {
-    override fun observeConversations(): Flow<List<LocalConversationEntity>> =
-        dao.observeAll()
+    private val scopeId: String get() = scopeProvider.currentScopeId().also { require(it.isNotBlank()) }
+
+    override fun observeConversations(): Flow<List<LocalConversationEntity>> = dao.observeAll(scopeId)
 
     override suspend fun createConversation(title: String, type: String): String {
         val normalizedTitle = title.trim()
         require(normalizedTitle.isNotEmpty()) { "Conversation title must not be blank" }
         require(normalizedTitle.length <= 60) { "Conversation title is too long" }
         val normalizedType = type.trim().uppercase()
-        require(normalizedType == "DIRECT" || normalizedType == "GROUP") {
-            "Conversation type must be DIRECT or GROUP"
-        }
+        require(normalizedType == "DIRECT" || normalizedType == "GROUP") { "Conversation type must be DIRECT or GROUP" }
         val now = System.currentTimeMillis()
         val id = "chat_${UUID.randomUUID()}"
-        check(dao.insert(LocalConversationEntity(
-            id = id,
-            title = normalizedTitle,
-            type = normalizedType,
-            createdAt = now,
-            updatedAt = now
-        )) != -1L) { "Could not create conversation" }
+        check(dao.insert(LocalConversationEntity(id, normalizedTitle, normalizedType, now, now, scopeId)) != -1L) {
+            "Could not create conversation"
+        }
         return id
     }
-
 
     override suspend fun openDirectConversation(contactId: String, title: String): String {
         require(contactId.isNotBlank()) { "Contact ID must not be blank" }
@@ -53,27 +44,26 @@ class RoomLocalConversationRepository(
         require(normalizedTitle.length <= 60) { "Conversation title is too long" }
         val now = System.currentTimeMillis()
         val id = "chat_${UUID.randomUUID()}"
-        val conversation = LocalConversationEntity(id, normalizedTitle, "DIRECT", now, now)
-        val member = LocalConversationMemberEntity(id, contactId, addedAt = now)
-        return dao.getOrCreateDirectConversation(conversation, member)
+        val scope = scopeId
+        val conversation = LocalConversationEntity(id, normalizedTitle, "DIRECT", now, now, scope)
+        val member = LocalConversationMemberEntity(id, contactId, ownerScopeId = scope, addedAt = now)
+        return dao.getOrCreateDirectConversation(conversation, member, scope)
             ?: error("Contact does not exist or direct conversation could not be created")
     }
 
     override fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>> =
-        dao.observeGroupContacts(conversationId)
+        dao.observeGroupContacts(conversationId, scopeId)
 
     override suspend fun addGroupMember(conversationId: String, contactId: String) {
-        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
-        require(contactId.isNotBlank()) { "Contact ID must not be blank" }
-        check(dao.addGroupMember(conversationId, contactId, System.currentTimeMillis())) {
+        require(conversationId.isNotBlank() && contactId.isNotBlank())
+        check(dao.addGroupMember(conversationId, contactId, System.currentTimeMillis(), scopeId)) {
             "Conversation is not a group, contact is missing, or contact is already a member"
         }
     }
 
     override suspend fun removeGroupMember(conversationId: String, contactId: String) {
-        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
-        require(contactId.isNotBlank()) { "Contact ID must not be blank" }
-        check(dao.removeGroupMember(conversationId, contactId)) {
+        require(conversationId.isNotBlank() && contactId.isNotBlank())
+        check(dao.removeGroupMember(conversationId, contactId, scopeId)) {
             "Conversation is not a group or member does not exist"
         }
     }
@@ -83,32 +73,26 @@ class RoomLocalConversationRepository(
         require(normalizedTitle.isNotEmpty()) { "Group title must not be blank" }
         require(normalizedTitle.length <= 60) { "Group title is too long" }
         val ids = contactIds.distinct()
-        require(ids.isNotEmpty()) { "Select at least one contact" }
-        require(ids.all { it.isNotBlank() }) { "Contact IDs must not be blank" }
+        require(ids.isNotEmpty() && ids.all { it.isNotBlank() }) { "Select valid contacts" }
         val now = System.currentTimeMillis()
         val id = "chat_${UUID.randomUUID()}"
-        val members = ids.map { LocalConversationMemberEntity(id, it, addedAt = now) }
-        val created = dao.createGroup(
-            LocalConversationEntity(id, normalizedTitle, "GROUP", now, now),
-            members
-        )
-        check(created) { "One or more selected contacts no longer exist" }
+        val scope = scopeId
+        val members = ids.map { LocalConversationMemberEntity(id, it, ownerScopeId = scope, addedAt = now) }
+        val created = dao.createGroup(LocalConversationEntity(id, normalizedTitle, "GROUP", now, now, scope), members, scope)
+        check(created) { "One or more selected contacts no longer exist in this data scope" }
         return id
     }
 
     override suspend fun deleteConversation(conversationId: String) {
-        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
-        check(dao.deleteConversation(conversationId) == 1) {
-            "Conversation does not exist"
-        }
+        require(conversationId.isNotBlank())
+        check(dao.deleteConversation(conversationId, scopeId) == 1) { "Conversation does not exist" }
     }
 
     override suspend fun renameConversation(conversationId: String, title: String) {
-        require(conversationId.isNotBlank()) { "Conversation ID must not be blank" }
+        require(conversationId.isNotBlank())
         val normalizedTitle = title.trim()
-        require(normalizedTitle.isNotEmpty()) { "Conversation title must not be blank" }
-        require(normalizedTitle.length <= 60) { "Conversation title is too long" }
-        check(dao.rename(conversationId, normalizedTitle, System.currentTimeMillis()) == 1) {
+        require(normalizedTitle.isNotEmpty() && normalizedTitle.length <= 60)
+        check(dao.rename(conversationId, normalizedTitle, System.currentTimeMillis(), scopeId) == 1) {
             "Conversation does not exist"
         }
     }

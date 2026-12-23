@@ -12,7 +12,7 @@ object LocalDataScope { const val DEVICE_LOCAL = "local:device" }
 
 @Database(
     entities = [LocalMessageEntity::class, LocalConversationEntity::class, LocalContactEntity::class, LocalConversationMemberEntity::class, RemoteConversationBindingEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class LMLineDatabase : RoomDatabase() {
@@ -131,6 +131,13 @@ abstract class LMLineDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE local_messages ADD COLUMN ownerScopeId TEXT NOT NULL DEFAULT 'local:device'")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_messages_ownerScopeId_chatId_createdAt ON local_messages(ownerScopeId, chatId, createdAt)")
+            }
+        }
+
         @Volatile private var INSTANCE: LMLineDatabase? = null
 
         fun getInstance(context: Context): LMLineDatabase =
@@ -139,7 +146,7 @@ abstract class LMLineDatabase : RoomDatabase() {
                     context.applicationContext,
                     LMLineDatabase::class.java,
                     "lm_line_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
             }
     }
 }

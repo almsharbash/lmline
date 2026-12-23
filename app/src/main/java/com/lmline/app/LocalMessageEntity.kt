@@ -8,7 +8,7 @@ import java.util.UUID
 
 @Entity(
     tableName = "local_messages",
-    indices = [Index(value = ["chatId", "createdAt"])]
+    indices = [Index(value = ["chatId", "createdAt"]), Index(value = ["ownerScopeId", "chatId", "createdAt"])]
 )
 data class LocalMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -21,5 +21,6 @@ data class LocalMessageEntity(
     val replyToMessageId: Long? = null,
     val forwardedFromMessageId: Long? = null,
     val isPinned: Boolean = false,
-    val editedAt: Long? = null
+    val editedAt: Long? = null,
+    val ownerScopeId: String = LocalDataScope.DEVICE_LOCAL
 )

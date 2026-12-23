@@ -90,7 +90,7 @@ interface LocalConversationDao {
     @Query("UPDATE local_conversations SET title = :title, updatedAt = :updatedAt WHERE id = :conversationId AND ownerScopeId = 'local:device'")
     suspend fun rename(conversationId: String, title: String, updatedAt: Long): Int
 
-    @Query("DELETE FROM local_messages WHERE chatId = :conversationId")
+    @Query("DELETE FROM local_messages WHERE chatId = :conversationId AND ownerScopeId = 'local:device'")
     suspend fun deleteMessagesForConversation(conversationId: String): Int
 
     @Query("DELETE FROM local_conversations WHERE id = :conversationId AND ownerScopeId = 'local:device'")

@@ -1,14 +1,14 @@
 package com.lmline.app
 
-/** Device-local namespace; not an authenticated account identity. */
-object LocalDataScope { const val DEVICE_LOCAL = "local:device" }
-
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+
+/** Device-local namespace; not an authenticated account identity. */
+object LocalDataScope { const val DEVICE_LOCAL = "local:device" }
 
 @Database(
     entities = [LocalMessageEntity::class, LocalConversationEntity::class, LocalContactEntity::class, LocalConversationMemberEntity::class, RemoteConversationBindingEntity::class],

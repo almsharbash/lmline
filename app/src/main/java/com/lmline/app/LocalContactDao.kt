@@ -17,9 +17,9 @@ interface LocalContactDao {
     @Query("SELECT * FROM local_contacts WHERE id = :contactId AND ownerScopeId = 'local:device' LIMIT 1")
     suspend fun findById(contactId: String): LocalContactEntity?
 
-    @Query("UPDATE local_contacts SET displayName = :displayName, phoneNumber = :phoneNumber, note = :note, updatedAt = :updatedAt WHERE id = :contactId AND ownerScopeId = 'local:device')
+    @Query("UPDATE local_contacts SET displayName = :displayName, phoneNumber = :phoneNumber, note = :note, updatedAt = :updatedAt WHERE id = :contactId AND ownerScopeId = 'local:device'")
     suspend fun update(contactId: String, displayName: String, phoneNumber: String?, note: String?, updatedAt: Long): Int
 
-    @Query("DELETE FROM local_contacts WHERE id = :contactId")
+    @Query("DELETE FROM local_contacts WHERE id = :contactId AND ownerScopeId = 'local:device'")
     suspend fun delete(contactId: String): Int
 }

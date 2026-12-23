@@ -120,7 +120,7 @@ class MessageOutboxSyncTest {
     }
 
     @Test
-    fun invalidRemoteConversationIsRejectedBeforeReadingQueue() = runBlocking {
+    fun invalidRemoteConversationIsRejectedBeforeReadingQueue(): Unit = runBlocking {
         val repository = FakeRepository()
         repository.saveText("local-chat", "hello")
         val sender = object : MessageSender {

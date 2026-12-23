@@ -131,4 +131,24 @@ class MessageOutboxSyncTest {
             runBlocking { MessageOutboxSync(repository, sender).syncPendingTextMessages("local-chat", "not-a-uuid") }
         }
     }
+    @Test
+    fun mismatchedServerAcknowledgementDoesNotMarkMessageAsSent() = runBlocking {
+        val repository = FakeRepository()
+        repository.saveText("local-chat", "hello")
+        val sender = object : MessageSender {
+            override fun sendMessage(conversationId: String, clientMessageId: String, body: String): RemoteMessage =
+                RemoteMessage("remote-1", conversationId, "sender", "different-client-id", body, "now")
+        }
+
+        val result = MessageOutboxSync(repository, sender).syncPendingTextMessages(
+            "local-chat",
+            "00000000-0000-4000-8000-000000000001"
+        )
+
+        assertEquals(0, result.sentCount)
+        assertEquals(1, result.failedCount)
+        assertEquals("INVALID_ACKNOWLEDGEMENT", result.errorCode)
+        assertEquals("LOCAL_ONLY", repository.messages.single().deliveryState)
+    }
+
 }

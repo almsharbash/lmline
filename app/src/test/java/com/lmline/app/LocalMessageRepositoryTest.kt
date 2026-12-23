@@ -209,4 +209,37 @@ class LocalMessageRepositoryTest {
         val observed = repository.observeMessages("chat-1").first()
         assertEquals(listOf("first"), observed.map { it.text })
     }
+
+    @Test
+    fun sessionScopeSwitchKeepsAccountMessagesIsolated() = runBlocking {
+        val dao = FakeMessageDao()
+        val provider = SessionDataScopeProvider()
+        val repository = RoomLocalMessageRepository(dao, provider)
+        val accountA = "123e4567-e89b-42d3-a456-426614174000"
+        val accountB = "123e4567-e89b-42d3-a456-426614174001"
+
+        provider.activateVerifiedAccount(accountA)
+        repository.saveText("chat-1", "account A")
+        provider.activateVerifiedAccount(accountB)
+        repository.saveText("chat-1", "account B")
+
+        assertEquals(listOf("account B"), repository.observeMessages("chat-1").first().map { it.text })
+        provider.activateVerifiedAccount(accountA)
+        assertEquals(listOf("account A"), repository.observeMessages("chat-1").first().map { it.text })
+        provider.activateDeviceLocal()
+        assertTrue(repository.observeMessages("chat-1").first().isEmpty())
+    }
+
+    @Test
+    fun sessionScopeRejectsUnverifiedOrMalformedAccountIds() {
+        val provider = SessionDataScopeProvider()
+        assertThrows(IllegalArgumentException::class.java) {
+            provider.activateVerifiedAccount("")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            provider.activateVerifiedAccount("user-123")
+        }
+        assertEquals(LocalDataScope.DEVICE_LOCAL, provider.currentScopeId())
+    }
+
 }

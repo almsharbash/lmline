@@ -11,6 +11,7 @@ import androidx.room.PrimaryKey
 data class LocalContactEntity(
     @PrimaryKey val id: String,
     val displayName: String,
+    val ownerScopeId: String = LocalDataScope.DEVICE_LOCAL,
     val phoneNumber: String? = null,
     val note: String? = null,
     val createdAt: Long = System.currentTimeMillis(),

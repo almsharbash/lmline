@@ -26,6 +26,7 @@ import androidx.room.Index
 data class LocalConversationMemberEntity(
     val conversationId: String,
     val contactId: String,
+    val ownerScopeId: String = LocalDataScope.DEVICE_LOCAL,
     val role: String = "MEMBER",
     val addedAt: Long = System.currentTimeMillis()
 )

@@ -1,5 +1,8 @@
 package com.lmline.app
 
+/** Device-local namespace; not an authenticated account identity. */
+object LocalDataScope { const val DEVICE_LOCAL = "local:device" }
+
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
@@ -9,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [LocalMessageEntity::class, LocalConversationEntity::class, LocalContactEntity::class, LocalConversationMemberEntity::class, RemoteConversationBindingEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class LMLineDatabase : RoomDatabase() {
@@ -116,6 +119,18 @@ abstract class LMLineDatabase : RoomDatabase() {
             }
         }
 
+
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE local_conversations ADD COLUMN ownerScopeId TEXT NOT NULL DEFAULT 'local:device'")
+                database.execSQL("ALTER TABLE local_contacts ADD COLUMN ownerScopeId TEXT NOT NULL DEFAULT 'local:device'")
+                database.execSQL("ALTER TABLE local_conversation_members ADD COLUMN ownerScopeId TEXT NOT NULL DEFAULT 'local:device'")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_conversations_ownerScopeId ON local_conversations(ownerScopeId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_contacts_ownerScopeId ON local_contacts(ownerScopeId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_local_conversation_members_ownerScopeId ON local_conversation_members(ownerScopeId)")
+            }
+        }
+
         @Volatile private var INSTANCE: LMLineDatabase? = null
 
         fun getInstance(context: Context): LMLineDatabase =
@@ -124,7 +139,7 @@ abstract class LMLineDatabase : RoomDatabase() {
                     context.applicationContext,
                     LMLineDatabase::class.java,
                     "lm_line_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
             }
     }
 }

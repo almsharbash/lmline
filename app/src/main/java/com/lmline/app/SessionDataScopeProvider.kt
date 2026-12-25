@@ -32,10 +32,10 @@ internal class VerifiedAccountPrincipal internal constructor(val subject: String
  * only by the authentication layer passing a verified principal; this class
  * does not authenticate users, issue tokens, or create sessions by itself.
  */
-class SessionDataScopeProvider(
-    initialScopeId: String = LocalDataScope.DEVICE_LOCAL
-) : LocalDataScopeProvider {
-    private val activeScope = MutableStateFlow(validateScope(initialScopeId))
+class SessionDataScopeProvider : LocalDataScopeProvider {
+    // Always begin on the device-local namespace. Only the trusted auth adapter
+    // may switch to an account namespace through activateVerifiedAccount().
+    private val activeScope = MutableStateFlow(LocalDataScope.DEVICE_LOCAL)
 
     override fun currentScopeId(): String = activeScope.value
 
@@ -53,18 +53,4 @@ class SessionDataScopeProvider(
         activeScope.value = "account:${principal.subject}"
     }
 
-    private fun validateScope(scopeId: String): String {
-        require(scopeId == LocalDataScope.DEVICE_LOCAL || scopeId.startsWith("account:")) {
-            "Unsupported data scope"
-        }
-        if (scopeId.startsWith("account:")) {
-            val userId = scopeId.removePrefix("account:")
-            require(UUID_PATTERN.matches(userId)) { "Account scope must contain a canonical UUID" }
-        }
-        return scopeId
-    }
-
-    private companion object {
-        val UUID_PATTERN = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
-    }
 }

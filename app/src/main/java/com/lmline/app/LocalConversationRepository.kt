@@ -1,6 +1,8 @@
 package com.lmline.app
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import java.util.UUID
 
 interface LocalConversationRepository {
@@ -21,7 +23,9 @@ class RoomLocalConversationRepository(
 ) : LocalConversationRepository {
     private val scopeId: String get() = scopeProvider.currentScopeId().also { require(it.isNotBlank()) }
 
-    override fun observeConversations(): Flow<List<LocalConversationEntity>> = dao.observeAll(scopeId)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeConversations(): Flow<List<LocalConversationEntity>> =
+        scopeProvider.observeScopeId().flatMapLatest { scope -> dao.observeAll(scope) }
 
     override suspend fun createConversation(title: String, type: String): String {
         val normalizedTitle = title.trim()
@@ -51,8 +55,9 @@ class RoomLocalConversationRepository(
             ?: error("Contact does not exist or direct conversation could not be created")
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeGroupContacts(conversationId: String): Flow<List<LocalContactEntity>> =
-        dao.observeGroupContacts(conversationId, scopeId)
+        scopeProvider.observeScopeId().flatMapLatest { scope -> dao.observeGroupContacts(conversationId, scope) }
 
     override suspend fun addGroupMember(conversationId: String, contactId: String) {
         require(conversationId.isNotBlank() && contactId.isNotBlank())

@@ -1,7 +1,9 @@
 package com.lmline.app
 
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Runtime data namespace selector.
@@ -13,12 +15,14 @@ import java.util.concurrent.atomic.AtomicReference
 class SessionDataScopeProvider(
     initialScopeId: String = LocalDataScope.DEVICE_LOCAL
 ) : LocalDataScopeProvider {
-    private val activeScope = AtomicReference(validateScope(initialScopeId))
+    private val activeScope = MutableStateFlow(validateScope(initialScopeId))
 
-    override fun currentScopeId(): String = activeScope.get()
+    override fun currentScopeId(): String = activeScope.value
+
+    override fun observeScopeId(): StateFlow<String> = activeScope.asStateFlow()
 
     fun activateDeviceLocal() {
-        activeScope.set(LocalDataScope.DEVICE_LOCAL)
+        activeScope.value = LocalDataScope.DEVICE_LOCAL
     }
 
     /**
@@ -28,7 +32,7 @@ class SessionDataScopeProvider(
     fun activateVerifiedAccount(userId: String) {
         val normalizedId = userId.trim().lowercase()
         require(UUID_PATTERN.matches(normalizedId)) { "Verified account ID must be a canonical UUID" }
-        activeScope.set("account:$normalizedId")
+        activeScope.value = "account:$normalizedId"
     }
 
     private fun validateScope(scopeId: String): String {

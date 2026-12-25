@@ -6,6 +6,10 @@ package com.lmline.app
  */
 fun interface LocalDataScopeProvider {
     fun currentScopeId(): String
+
+    /** Emits the active namespace; static providers keep their original behavior. */
+    fun observeScopeId(): kotlinx.coroutines.flow.Flow<String> =
+        kotlinx.coroutines.flow.flowOf(currentScopeId())
 }
 
 object DeviceLocalDataScopeProvider : LocalDataScopeProvider {

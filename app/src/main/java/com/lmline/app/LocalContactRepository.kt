@@ -1,6 +1,8 @@
 package com.lmline.app
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import java.util.UUID
 
 interface LocalContactRepository {
@@ -16,7 +18,9 @@ class RoomLocalContactRepository(
 ) : LocalContactRepository {
     private val scopeId: String get() = scopeProvider.currentScopeId().also { require(it.isNotBlank()) }
 
-    override fun observeContacts(): Flow<List<LocalContactEntity>> = dao.observeAll(scopeId)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeContacts(): Flow<List<LocalContactEntity>> =
+        scopeProvider.observeScopeId().flatMapLatest { scope -> dao.observeAll(scope) }
 
     override suspend fun createContact(displayName: String, phoneNumber: String?, note: String?): String {
         val name = displayName.trim()

@@ -220,14 +220,17 @@ class LocalMessageRepositoryTest {
 
         provider.activateVerifiedAccount(accountA)
         repository.saveText("chat-1", "account A")
+        val liveMessages = repository.observeMessages("chat-1")
+        assertEquals(listOf("account A"), liveMessages.first().map { it.text })
+
         provider.activateVerifiedAccount(accountB)
         repository.saveText("chat-1", "account B")
+        assertEquals(listOf("account B"), liveMessages.first().map { it.text })
 
-        assertEquals(listOf("account B"), repository.observeMessages("chat-1").first().map { it.text })
         provider.activateVerifiedAccount(accountA)
-        assertEquals(listOf("account A"), repository.observeMessages("chat-1").first().map { it.text })
+        assertEquals(listOf("account A"), liveMessages.first().map { it.text })
         provider.activateDeviceLocal()
-        assertTrue(repository.observeMessages("chat-1").first().isEmpty())
+        assertTrue(liveMessages.first().isEmpty())
     }
 
     @Test

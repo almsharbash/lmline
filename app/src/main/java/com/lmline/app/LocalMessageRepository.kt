@@ -1,6 +1,8 @@
 package com.lmline.app
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import java.util.UUID
 
 interface LocalMessageRepository {
@@ -22,8 +24,9 @@ class RoomLocalMessageRepository(
 ) : LocalMessageRepository {
     private val scopeId: String get() = scopeProvider.currentScopeId().also { require(it.isNotBlank()) }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeMessages(chatId: String): Flow<List<LocalMessageEntity>> =
-        dao.observeForChat(chatId, scopeId)
+        scopeProvider.observeScopeId().flatMapLatest { scope -> dao.observeForChat(chatId, scope) }
 
     override suspend fun saveText(chatId: String, text: String, replyToMessageId: Long?): Long {
         require(chatId.isNotBlank()) { "Conversation ID must not be blank" }

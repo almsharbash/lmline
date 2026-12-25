@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * This type is an in-process guardrail, not a security boundary: the backend
  * remains responsible for authenticating every request.
  */
-internal data class VerifiedAccountPrincipal internal constructor(val subject: String) {
+internal class VerifiedAccountPrincipal internal constructor(val subject: String) {
     init {
         require(UUID_PATTERN.matches(subject)) {
             "Verified account subject must be a canonical UUID"

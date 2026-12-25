@@ -218,12 +218,12 @@ class LocalMessageRepositoryTest {
         val accountA = "123e4567-e89b-42d3-a456-426614174000"
         val accountB = "123e4567-e89b-42d3-a456-426614174001"
 
-        provider.activateVerifiedAccount(accountA)
+        provider.activateVerifiedAccount(VerifiedAccountPrincipal(accountA))
         repository.saveText("chat-1", "account A")
         val liveMessages = repository.observeMessages("chat-1")
         assertEquals(listOf("account A"), liveMessages.first().map { it.text })
 
-        provider.activateVerifiedAccount(accountB)
+        provider.activateVerifiedAccount(VerifiedAccountPrincipal(accountB))
         repository.saveText("chat-1", "account B")
         assertEquals(listOf("account B"), liveMessages.first().map { it.text })
 
@@ -237,10 +237,10 @@ class LocalMessageRepositoryTest {
     fun sessionScopeRejectsUnverifiedOrMalformedAccountIds() {
         val provider = SessionDataScopeProvider()
         assertThrows(IllegalArgumentException::class.java) {
-            provider.activateVerifiedAccount("")
+            VerifiedAccountPrincipal("")
         }
         assertThrows(IllegalArgumentException::class.java) {
-            provider.activateVerifiedAccount("user-123")
+            VerifiedAccountPrincipal("user-123")
         }
         assertEquals(LocalDataScope.DEVICE_LOCAL, provider.currentScopeId())
     }

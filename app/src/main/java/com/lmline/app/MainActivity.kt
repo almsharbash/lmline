@@ -40,13 +40,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             LMLineTheme {
                 val database = remember { LMLineDatabase.getInstance(this@MainActivity) }
-                val dataScopeProvider = remember { DeviceLocalDataScopeProvider }
+                val dataScopeProvider = remember { SessionDataScopeProvider() }
                 val messageRepository = remember { RoomLocalMessageRepository(database.messageDao(), dataScopeProvider) }
                 val conversationRepository = remember {
                     RoomLocalConversationRepository(database.conversationDao(), dataScopeProvider)
                 }
                 val contactRepository = remember { RoomLocalContactRepository(database.contactDao(), dataScopeProvider) }
-                LmlineApp(messageRepository, conversationRepository, contactRepository)
+                LmlineApp(messageRepository, conversationRepository, contactRepository, dataScopeProvider)
             }
         }
     }
@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
 private fun LmlineApp(
     repository: LocalMessageRepository,
     conversationRepository: LocalConversationRepository,
-    contactRepository: LocalContactRepository
+    contactRepository: LocalContactRepository,
+    scopeProvider: LocalDataScopeProvider
 ) {
     var selected by remember { mutableStateOf<Chat?>(null) }
     var tab by remember { mutableIntStateOf(0) }
@@ -69,6 +70,17 @@ private fun LmlineApp(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var renameTitle by remember { mutableStateOf("") }
     var managementError by remember { mutableStateOf<String?>(null) }
+    val activeScopeId by scopeProvider.observeScopeId()
+        .collectAsState(initial = scopeProvider.currentScopeId())
+    LaunchedEffect(activeScopeId) {
+        selected = null
+        tab = 0
+        searchQuery = ""
+        managedChat = null
+        showNewConversation = false
+        showRenameDialog = false
+        showDeleteDialog = false
+    }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val storedConversations by conversationRepository.observeConversations()

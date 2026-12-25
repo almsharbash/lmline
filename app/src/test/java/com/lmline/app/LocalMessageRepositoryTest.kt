@@ -227,7 +227,7 @@ class LocalMessageRepositoryTest {
         repository.saveText("chat-1", "account B")
         assertEquals(listOf("account B"), liveMessages.first().map { it.text })
 
-        provider.activateVerifiedAccount(accountA)
+        provider.activateVerifiedAccount(VerifiedAccountPrincipal(accountA))
         assertEquals(listOf("account A"), liveMessages.first().map { it.text })
         provider.activateDeviceLocal()
         assertTrue(liveMessages.first().isEmpty())

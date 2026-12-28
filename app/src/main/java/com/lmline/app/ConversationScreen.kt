@@ -254,6 +254,12 @@ internal fun ConversationScreen(
             }) {
                 Icon(Icons.Default.AttachFile, "إرفاق صورة أو فيديو أو صوت أو مستند", tint = LMLinePalette.primary)
             }
+            VoiceRecorderButton(onAudioSaved = { audioUri ->
+                scope.launch {
+                    runCatching { repository.saveAttachment(chatId, audioUri.toString()) }
+                        .onFailure { reportFailure("تم إنشاء التسجيل لكن تعذر حفظه في المحادثة.") }
+                }
+            })
             OutlinedTextField(
                 value = message,
                 onValueChange = { message = it },

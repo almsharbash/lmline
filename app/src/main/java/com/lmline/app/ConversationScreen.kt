@@ -573,6 +573,8 @@ private fun AttachmentPreview(uri: Uri, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
             contentScale = ContentScale.Fit
         )
+    } else if (mimeType.startsWith("audio/")) {
+        VoiceBar(uri = uri)
     } else {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -586,7 +588,6 @@ private fun AttachmentPreview(uri: Uri, onClick: () -> Unit) {
                 Text(
                     when {
                         mimeType.startsWith("video/") -> "فيديو"
-                        mimeType.startsWith("audio/") -> "ملف صوتي"
                         mimeType == "application/pdf" -> "مستند PDF"
                         mimeType.startsWith("text/") -> "ملف نصي"
                         else -> "ملف مرفق"

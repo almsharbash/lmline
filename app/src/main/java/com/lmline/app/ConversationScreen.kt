@@ -422,6 +422,7 @@ private fun MessageBubble(
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember(message.id) { mutableStateOf(false) }
+    var translatedText by remember(message.id) { mutableStateOf<String?>(null) }
 
     Column(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -453,6 +454,25 @@ private fun MessageBubble(
                 message.attachmentUri?.let { AttachmentPreview(uri = Uri.parse(it)) }
                 if (message.text.isNotBlank()) {
                     Text(message.text, color = LMLinePalette.textPrimary)
+                    TextButton(
+                        onClick = {
+                            if (translatedText == null) {
+                                translateText(message.text) { translatedText = it }
+                            } else {
+                                translatedText = null
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            if (translatedText == null) "ترجمة" else "إخفاء الترجمة",
+                            color = LMLinePalette.primary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    translatedText?.let {
+                        Text(it, color = LMLinePalette.textSecondary, fontSize = 12.sp)
+                    }
                 }
                 if (message.editedAt != null) {
                     Text("تم التعديل", color = LMLinePalette.textSecondary, fontSize = 9.sp)

@@ -20,14 +20,16 @@ before(async () => {
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const initialMigration = await readFile(new URL('../db/migrations/001_initial.sql', import.meta.url), 'utf8');
   const profileMigration = await readFile(new URL('../db/migrations/002_user_profiles.sql', import.meta.url), 'utf8');
+  const authMigration = await readFile(new URL('../db/migrations/003_authentication.sql', import.meta.url), 'utf8');
   await pool.query(initialMigration);
   await pool.query(profileMigration);
+  await pool.query(authMigration);
   app = await buildServer({ pool, secret });
   userA = randomUUID();
   userB = randomUUID();
   await pool.query('INSERT INTO app_users (id) VALUES ($1), ($2)', [userA, userB]);
   const makeToken = (sub) => new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
-    .setSubject(sub).setIssuedAt().setExpirationTime('5m')
+    .setIssuer('lmline-api').setAudience('lmline-android').setSubject(sub).setIssuedAt().setExpirationTime('5m')
     .sign(new TextEncoder().encode(secret));
   tokenA = await makeToken(userA);
   tokenB = await makeToken(userB);
@@ -50,7 +52,7 @@ test('rejects missing and invalid access tokens', async () => {
   const invalid = await app.inject({ method: 'GET', url: '/api/v1/conversations', headers: { authorization: 'Bearer invalid' } });
   assert.equal(invalid.statusCode, 401);
   const malformedSubject = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
-    .setSubject('not-a-uuid').setExpirationTime('5m').sign(new TextEncoder().encode(secret));
+    .setIssuer('lmline-api').setAudience('lmline-android').setSubject('not-a-uuid').setExpirationTime('5m').sign(new TextEncoder().encode(secret));
   const malformed = await app.inject({
     method: 'GET', url: '/api/v1/conversations',
     headers: { authorization: `Bearer ${malformedSubject}` }
@@ -170,11 +172,79 @@ test('two members can exchange persisted messages and retries do not duplicate',
   assert.equal(history.json().items[0].body, 'Hello from integration test');
 
   const outsiderToken = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
-    .setSubject(randomUUID()).setExpirationTime('5m')
+    .setIssuer('lmline-api').setAudience('lmline-android').setSubject(randomUUID()).setExpirationTime('5m')
     .sign(new TextEncoder().encode(secret));
   const outsider = await app.inject({
     method: 'GET', url: `/api/v1/conversations/${conversationId}/messages`,
     headers: { authorization: `Bearer ${outsiderToken}` }
   });
   assert.equal(outsider.statusCode, 404);
+});
+
+test('registration, login, refresh rotation and logout manage real credentials', async () => {
+  const registered = await app.inject({
+    method: 'POST', url: '/api/v1/auth/register',
+    payload: { email: 'New.User@Example.com', username: 'new_user_01', password: 'correct horse battery staple', displayName: 'New User' }
+  });
+  assert.equal(registered.statusCode, 201);
+  const account = registered.json();
+  assert.equal(account.profile.email, 'new.user@example.com');
+  assert.equal(account.profile.username, 'new_user_01');
+  assert.ok(account.accessToken);
+  assert.ok(account.refreshToken);
+  assert.equal(account.expiresIn, 900);
+
+  const duplicate = await app.inject({
+    method: 'POST', url: '/api/v1/auth/register',
+    payload: { email: 'new.user@example.com', username: 'another_user', password: 'correct horse battery staple' }
+  });
+  assert.equal(duplicate.statusCode, 409);
+
+  const badLogin = await app.inject({
+    method: 'POST', url: '/api/v1/auth/login',
+    payload: { identifier: 'new_user_01', password: 'incorrect password' }
+  });
+  assert.equal(badLogin.statusCode, 401);
+
+  const login = await app.inject({
+    method: 'POST', url: '/api/v1/auth/login',
+    payload: { identifier: 'NEW.USER@EXAMPLE.COM', password: 'correct horse battery staple' }
+  });
+  assert.equal(login.statusCode, 200);
+  assert.equal(login.json().profile.id, account.profile.id);
+
+  const oldRefresh = account.refreshToken;
+  const rotated = await app.inject({
+    method: 'POST', url: '/api/v1/auth/refresh',
+    payload: { refreshToken: oldRefresh }
+  });
+  assert.equal(rotated.statusCode, 200);
+  assert.notEqual(rotated.json().refreshToken, oldRefresh);
+
+  const replay = await app.inject({
+    method: 'POST', url: '/api/v1/auth/refresh',
+    payload: { refreshToken: oldRefresh }
+  });
+  assert.equal(replay.statusCode, 401);
+
+  const logout = await app.inject({
+    method: 'POST', url: '/api/v1/auth/logout',
+    payload: { refreshToken: rotated.json().refreshToken }
+  });
+  assert.equal(logout.statusCode, 204);
+
+  const afterLogout = await app.inject({
+    method: 'POST', url: '/api/v1/auth/refresh',
+    payload: { refreshToken: rotated.json().refreshToken }
+  });
+  assert.equal(afterLogout.statusCode, 401);
+});
+
+test('registration validates all account fields before writing credentials', async () => {
+  const response = await app.inject({
+    method: 'POST', url: '/api/v1/auth/register',
+    payload: { email: 'not-an-email', username: 'x', password: 'short' }
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.json().error.code, 'INVALID_REGISTRATION');
 });

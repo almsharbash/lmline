@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import pg from 'pg';
 import { jwtVerify } from 'jose';
+import { registerAuthRoutes } from './auth.js';
 import { randomUUID } from 'node:crypto';
 
 const { Pool } = pg;
@@ -16,7 +17,7 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
   app.decorateRequest('userId', null);
 
   app.addHook('preHandler', async (request, reply) => {
-    if (request.url === '/health' || request.url === '/ready') return;
+    if (['/health', '/ready', '/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/auth/refresh', '/api/v1/auth/logout'].includes(request.url)) return;
     const value = request.headers.authorization;
     if (!value?.startsWith('Bearer ')) return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Bearer token required' } });
     try {
@@ -33,6 +34,8 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
     try { await pool.query('SELECT 1'); return { status: 'ready' }; }
     catch { return reply.code(503).send({ status: 'not_ready' }); }
   });
+
+  registerAuthRoutes(app, { pool, secret });
 
   app.get('/api/v1/me', async (request, reply) => {
     const result = await pool.query(

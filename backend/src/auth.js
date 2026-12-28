@@ -7,7 +7,7 @@ const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_DAYS = 30;
 const ISSUER = 'lmline-api';
 const AUDIENCE = 'lmline-android';
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,24}$/;
 
 function hashRefreshToken(token) {

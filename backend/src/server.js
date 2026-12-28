@@ -21,7 +21,7 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
     const value = request.headers.authorization;
     if (!value?.startsWith('Bearer ')) return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Bearer token required' } });
     try {
-      const { payload } = await jwtVerify(value.slice(7), new TextEncoder().encode(secret), { algorithms: ['HS256'] });
+      const { payload } = await jwtVerify(value.slice(7), new TextEncoder().encode(secret), { algorithms: ['HS256'], issuer: 'lmline-api', audience: 'lmline-android' });
       if (typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub)) throw new Error('Invalid subject');
       request.userId = payload.sub;
     } catch {
@@ -231,7 +231,7 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
 
     const token = request.headers.authorization?.replace(/^Bearer /, '');
     if (!token) { socket.close(4401, 'Unauthorized'); return; }
-    jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ['HS256'] })
+    jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ['HS256'], issuer: 'lmline-api', audience: 'lmline-android' })
       .then(async ({ payload }) => {
         if (typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub)) throw new Error('Invalid subject');
         const rows = await pool.query('SELECT conversation_id FROM conversation_members WHERE user_id=$1', [payload.sub]);

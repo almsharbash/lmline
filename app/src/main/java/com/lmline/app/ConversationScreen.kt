@@ -1,5 +1,6 @@
 package com.lmline.app
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,6 +71,18 @@ internal fun ConversationScreen(
 
     fun reportFailure(messageText: String) {
         scope.launch { snackbarHostState.showSnackbar(messageText) }
+    }
+
+    fun openAttachment(uri: Uri) {
+        val mimeType = context.contentResolver.getType(uri) ?: "*/*"
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(viewIntent, "فتح المرفق")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { context.startActivity(chooser) }
+            .onFailure { reportFailure("لا يوجد تطبيق مناسب لفتح هذا المرفق.") }
     }
 
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -167,6 +180,7 @@ internal fun ConversationScreen(
                     MessageBubble(
                         message = item,
                         replyText = replyText,
+                        onOpenAttachment = ::openAttachment,
                         onReply = { replyTarget = item },
                         onTogglePin = {
                             scope.launch {
@@ -415,6 +429,7 @@ internal fun ConversationScreen(
 private fun MessageBubble(
     message: LocalMessageEntity,
     replyText: String?,
+    onOpenAttachment: (Uri) -> Unit,
     onReply: () -> Unit,
     onTogglePin: () -> Unit,
     onForward: () -> Unit,
@@ -451,7 +466,10 @@ private fun MessageBubble(
                         maxLines = 2
                     )
                 }
-                message.attachmentUri?.let { AttachmentPreview(uri = Uri.parse(it)) }
+                message.attachmentUri?.let { attachment ->
+                    val uri = Uri.parse(attachment)
+                    AttachmentPreview(uri = uri, onClick = { onOpenAttachment(uri) })
+                }
                 if (message.text.isNotBlank()) {
                     Text(message.text, color = LMLinePalette.textPrimary)
                     TextButton(
@@ -512,7 +530,7 @@ private fun MessageBubble(
 }
 
 @Composable
-private fun AttachmentPreview(uri: Uri) {
+private fun AttachmentPreview(uri: Uri, onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val mimeType = remember(uri) { context.contentResolver.getType(uri).orEmpty() }
     val displayName = remember(uri) {
@@ -528,13 +546,14 @@ private fun AttachmentPreview(uri: Uri) {
         AsyncImage(
             model = uri,
             contentDescription = "صورة مرفقة: $displayName",
-            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                .clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
             contentScale = ContentScale.Fit
         )
     } else {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                .background(Color.White.copy(alpha = .65f)).padding(10.dp),
+                .background(Color.White.copy(alpha = .65f)).clickable(onClick = onClick).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Default.AttachFile, contentDescription = null, tint = LMLinePalette.primary)

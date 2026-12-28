@@ -52,7 +52,16 @@ internal fun ConversationScreen(
     contactRepository: LocalContactRepository,
     onBack: () -> Unit
 ) {
-    var backgroundUri by remember { mutableStateOf<Uri?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val backgroundPreferences = remember(context) {
+        context.getSharedPreferences("lmline_local_settings", android.content.Context.MODE_PRIVATE)
+    }
+    var backgroundUri by remember(chatId) {
+        mutableStateOf(
+            backgroundPreferences.getString("chat_background:$chatId", null)
+                ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        )
+    }
     var message by remember { mutableStateOf("") }
     var replyTarget by remember { mutableStateOf<LocalMessageEntity?>(null) }
     var editingMessage by remember { mutableStateOf<LocalMessageEntity?>(null) }
@@ -65,7 +74,6 @@ internal fun ConversationScreen(
     val groupMembers by conversationRepository.observeGroupContacts(chatId).collectAsState(initial = emptyList())
     val localContacts by contactRepository.observeContacts().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val messages by repository.observeMessages(chatId).collectAsState(initial = emptyList())
 
@@ -85,8 +93,23 @@ internal fun ConversationScreen(
             .onFailure { reportFailure("لا يوجد تطبيق مناسب لفتح هذا المرفق.") }
     }
 
-    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) backgroundUri = uri
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val persisted = runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                backgroundPreferences.edit()
+                    .putString("chat_background:$chatId", uri.toString())
+                    .commit()
+            }.getOrDefault(false)
+            if (persisted) {
+                backgroundUri = uri
+            } else {
+                reportFailure("تعذر حفظ صلاحية الخلفية؛ بقيت الخلفية السابقة كما هي.")
+            }
+        }
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -140,7 +163,7 @@ internal fun ConversationScreen(
             IconButton(onClick = { }, enabled = false) {
                 Icon(Icons.Default.Call, "المكالمات الصوتية غير مفعلة بعد", tint = Color.White)
             }
-            IconButton(onClick = { backgroundPicker.launch("image/*") }) {
+            IconButton(onClick = { backgroundPicker.launch(arrayOf("image/*")) }) {
                 Icon(Icons.Default.Photo, "تغيير خلفية المحادثة", tint = Color.White)
             }
         }

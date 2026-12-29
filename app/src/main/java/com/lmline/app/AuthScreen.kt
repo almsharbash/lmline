@@ -96,7 +96,7 @@ fun AuthScreen(onBack: () -> Unit) {
                             Text("تم التحقق من الجلسة عبر الخادم.", color = LMLinePalette.primary, fontSize = 12.sp)
                         }
                         serverConfigured -> Text(
-                            "تعذر التحقق من الجلسة حالياً. قد تحتاج إلى تسجيل الدخول مجدداً.",
+                            "تعذر التحقق من الجلسة حالياً. تحقق من اتصال الإنترنت ثم أعد المحاولة.",
                             color = MaterialTheme.colorScheme.error,
                             fontSize = 12.sp
                         )
@@ -115,16 +115,17 @@ fun AuthScreen(onBack: () -> Unit) {
                             sessionNotice = null
                             scope.launch {
                                 val cleared = withContext(Dispatchers.IO) {
-                                    if (serverConfigured) {
-                                        AuthSessionManager(
-                                            LmlineAuthApi(apiBaseUrl),
-                                            EncryptedAuthTokenStore(context)
-                                        ).logout()
+                                    runCatching {
+                                        if (serverConfigured) {
+                                            AuthSessionManager(
+                                                LmlineAuthApi(apiBaseUrl),
+                                                EncryptedAuthTokenStore(context)
+                                            ).logout()
+                                        } else {
+                                            EncryptedAuthTokenStore(context).clear()
+                                        }
                                         true
-                                    } else {
-                                        EncryptedAuthTokenStore(context).clear()
-                                        true
-                                    }
+                                    }.getOrDefault(false)
                                 }
                                 sessionActionBusy = false
                                 if (cleared) {

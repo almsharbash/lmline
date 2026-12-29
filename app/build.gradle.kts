@@ -21,7 +21,7 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    buildFeatures { compose = true }
+    buildFeatures {\n        compose = true\n        buildConfig = true\n    }\n    defaultConfig {\n        buildConfigField("String", "API_BASE_URL", "\"\"")\n    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

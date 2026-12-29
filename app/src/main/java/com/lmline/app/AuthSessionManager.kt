@@ -57,5 +57,21 @@ class AuthSessionManager(
         return serverRevoked
     }
 
+    /**
+     * Loads the signed-in profile. If the access token has expired, rotate the
+     * refresh token once, persist it, and retry the profile request.
+     */
+    fun currentProfile(): AuthProfile {
+        val current = tokenStore.read()
+            ?: throw ApiException(401, "AUTH_REQUIRED", "No stored session is available")
+        return try {
+            api.me(current.accessToken)
+        } catch (error: ApiException) {
+            if (error.statusCode != 401) throw error
+            val rotated = refresh()
+            api.me(rotated.accessToken)
+        }
+    }
+
     fun currentTokens(): AuthSessionTokens? = tokenStore.read()
 }

@@ -225,7 +225,7 @@ private fun LmlineApp(
                     conversationRepository = conversationRepository,
                     onOpenConversation = { id, name -> selected = Chat(id, name) }
                 )
-                else -> CenterLabel("إعدادات Lmline — قيد التنفيذ")
+                else -> AuthScreen(onBack = { tab = 0 })
             }
             SnackbarHost(hostState = snackbarHostState)
         }

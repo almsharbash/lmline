@@ -88,6 +88,43 @@ class AuthSessionManagerTest {
     }
 
     @Test
+    fun currentProfileUsesStoredAccessToken() {
+        store.save(tokens("access-one", "refresh-one"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(
+            """{"profile":{"id":"00000000-0000-4000-8000-000000000001","displayName":"User","about":null}}"""
+        ))
+
+        val profile = manager.currentProfile()
+
+        assertEquals("User", profile.displayName)
+        assertEquals("Bearer access-one", server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
+    fun currentProfileRefreshesExpiredAccessTokenAndRetries() {
+        store.save(tokens("expired-access", "refresh-one"))
+        server.enqueue(MockResponse().setResponseCode(401).setBody(
+            """{"error":{"code":"INVALID_TOKEN","message":"Token is invalid or expired"}}"""
+        ))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(
+            tokensJson("new-access", "new-refresh")
+        ))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(
+            """{"profile":{"id":"00000000-0000-4000-8000-000000000001","displayName":"Restored User","about":null}}"""
+        ))
+
+        val profile = manager.currentProfile()
+
+        assertEquals("Restored User", profile.displayName)
+        assertEquals("new-refresh", manager.currentTokens()?.refreshToken)
+        assertEquals("/api/v1/me", server.takeRequest().path)
+        assertEquals("/api/v1/auth/refresh", server.takeRequest().path)
+        val retry = server.takeRequest()
+        assertEquals("/api/v1/me", retry.path)
+        assertEquals("Bearer new-access", retry.getHeader("Authorization"))
+    }
+
+    @Test
     fun logoutRevokesServerSessionAndClearsLocalTokens() {
         store.save(tokens("access-one", "refresh-one"))
         server.enqueue(MockResponse().setResponseCode(204))

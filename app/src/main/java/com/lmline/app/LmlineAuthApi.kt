@@ -90,6 +90,17 @@ class LmlineAuthApi(
         ) { json -> json.toAuthSessionTokens() }
     }
 
+    fun me(accessToken: String): AuthProfile {
+        require(accessToken.isNotBlank())
+        val request = Request.Builder()
+            .url("$baseUrl/api/v1/me")
+            .header("Authorization", "Bearer $accessToken")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        return execute(request) { json -> json.getJSONObject("profile").toAuthProfile() }
+    }
+
     fun logout(refreshToken: String) {
         require(refreshToken.isNotBlank())
         val payload = JSONObject().put("refreshToken", refreshToken)

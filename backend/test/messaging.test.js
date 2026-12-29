@@ -14,6 +14,7 @@ let tokenA;
 let tokenB;
 let userA;
 let userB;
+let makeToken;
 
 before(async () => {
   assert.ok(process.env.DATABASE_URL, 'DATABASE_URL is required for integration tests');
@@ -28,9 +29,16 @@ before(async () => {
   userA = randomUUID();
   userB = randomUUID();
   await pool.query('INSERT INTO app_users (id) VALUES ($1), ($2)', [userA, userB]);
-  const makeToken = (sub) => new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
-    .setIssuer('lmline-api').setAudience('lmline-android').setSubject(sub).setIssuedAt().setExpirationTime('5m')
-    .sign(new TextEncoder().encode(secret));
+  makeToken = async (sub) => {
+    const sessionId = randomUUID();
+    await pool.query(
+      'INSERT INTO auth_sessions (id, user_id, refresh_token_hash, expires_at) VALUES ($1,$2,$3,$4)',
+      [sessionId, sub, randomUUID(), new Date(Date.now() + 60 * 60 * 1000)]
+    );
+    return new SignJWT({ sid: sessionId }).setProtectedHeader({ alg: 'HS256' })
+      .setIssuer('lmline-api').setAudience('lmline-android').setSubject(sub).setIssuedAt().setExpirationTime('5m')
+      .sign(new TextEncoder().encode(secret));
+  };
   tokenA = await makeToken(userA);
   tokenB = await makeToken(userB);
 });
@@ -171,9 +179,9 @@ test('two members can exchange persisted messages and retries do not duplicate',
   assert.equal(history.json().items.length, 1);
   assert.equal(history.json().items[0].body, 'Hello from integration test');
 
-  const outsiderToken = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
-    .setIssuer('lmline-api').setAudience('lmline-android').setSubject(randomUUID()).setExpirationTime('5m')
-    .sign(new TextEncoder().encode(secret));
+  const outsiderId = randomUUID();
+  await pool.query('INSERT INTO app_users (id) VALUES ($1)', [outsiderId]);
+  const outsiderToken = await makeToken(outsiderId);
   const outsider = await app.inject({
     method: 'GET', url: `/api/v1/conversations/${conversationId}/messages`,
     headers: { authorization: `Bearer ${outsiderToken}` }
@@ -238,6 +246,14 @@ test('registration, login, refresh rotation and logout manage real credentials',
     payload: { refreshToken: rotated.json().refreshToken }
   });
   assert.equal(afterLogout.statusCode, 401);
+
+  // Logout must invalidate the already-issued access token immediately.
+  const revokedAccess = await app.inject({
+    method: 'GET', url: '/api/v1/me',
+    headers: { authorization: `Bearer ${rotated.json().accessToken}` }
+  });
+  assert.equal(revokedAccess.statusCode, 401);
+  assert.equal(revokedAccess.json().error.code, 'INVALID_TOKEN');
 });
 
 test('registration validates all account fields before writing credentials', async () => {

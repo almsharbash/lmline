@@ -57,6 +57,19 @@ class LmlineAuthApiTest {
         assertEquals("new-access", result.accessToken)
     }
 
+    @Test fun meUsesBearerTokenAndParsesProfile() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(
+            """{"profile":{"id":"00000000-0000-4000-8000-000000000001","displayName":"User","about":"Hello"}}"""
+        ))
+        val profile = LmlineAuthApi(server.url("/").toString()).me("access-test")
+        val request = server.takeRequest()
+        assertEquals("/api/v1/me", request.path)
+        assertEquals("Bearer access-test", request.getHeader("Authorization"))
+        assertEquals("User", profile.displayName)
+        assertEquals("Hello", profile.about)
+        assertEquals(null, profile.username)
+    }
+
     @Test fun logoutPostsRefreshTokenAndAcceptsNoContent() {
         server.enqueue(MockResponse().setResponseCode(204))
         LmlineAuthApi(server.url("/").toString()).logout("refresh-token-value-1234567890")

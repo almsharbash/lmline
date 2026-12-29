@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AuthScreen(onBack: () -> Unit) {
@@ -36,6 +37,15 @@ fun AuthScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var success by remember { mutableStateOf(false) }
+    var storedSession by remember { mutableStateOf(false) }
+    var sessionActionBusy by remember { mutableStateOf(false) }
+    var sessionNotice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(context) {
+        storedSession = withContext(Dispatchers.IO) {
+            runCatching { EncryptedAuthTokenStore(context).read() != null }.getOrDefault(false)
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
@@ -52,6 +62,50 @@ fun AuthScreen(onBack: () -> Unit) {
         Text("Lmline", color = LMLinePalette.primary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Text("حسابك، واتصالك الآمن", color = LMLinePalette.textSecondary, fontSize = 14.sp)
         Spacer(Modifier.height(24.dp))
+        if (storedSession) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = LMLinePalette.surfaceVariant)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("توجد جلسة محفوظة على هذا الجهاز", fontWeight = FontWeight.Bold)
+                    Text(
+                        "رموز الجلسة محفوظة بصورة مشفّرة. لم نتحقق من صلاحيتها عبر الخادم بعد.",
+                        color = LMLinePalette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    sessionNotice?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        enabled = !sessionActionBusy,
+                        onClick = {
+                            sessionActionBusy = true
+                            sessionNotice = null
+                            scope.launch {
+                                val cleared = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        EncryptedAuthTokenStore(context).clear()
+                                        true
+                                    }.getOrDefault(false)
+                                }
+                                sessionActionBusy = false
+                                if (cleared) {
+                                    storedSession = false
+                                    message = null
+                                    password = ""
+                                } else {
+                                    sessionNotice = "تعذر مسح الجلسة المحلية. حاول مجدداً."
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (sessionActionBusy) "جارٍ تسجيل الخروج..." else "تسجيل الخروج من هذا الجهاز")
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { isRegister = false; message = null },
@@ -131,6 +185,7 @@ fun AuthScreen(onBack: () -> Unit) {
                                 success = true
                                 val label = account.profile.displayName ?: account.profile.username.orEmpty()
                                 message = "تم تسجيل الدخول بنجاح. أهلاً " + label + "."
+                                storedSession = true
                             }.onFailure { error ->
                                 success = false
                                 message = (error as? ApiException)?.message ?: "تعذر إكمال الطلب. تحقق من البيانات وحاول مجدداً."

@@ -1,8 +1,12 @@
 package com.lmline.app
 
-import androidx.test.core.app.ApplicationProvider
 import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import java.security.SecureRandom
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,9 +17,13 @@ class EncryptedAuthTokenStoreTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
+    private fun testStore(): EncryptedAuthTokenStore =
+        EncryptedAuthTokenStore(context, InMemoryTestKeyProvider())
+
     @Test
     fun saveAndReadRoundTripKeepsSessionValues() {
-        val store = EncryptedAuthTokenStore(context)
+        val keyProvider = InMemoryTestKeyProvider()
+        val store = EncryptedAuthTokenStore(context, keyProvider)
         val tokens = AuthSessionTokens(
             accessToken = "access-secret-value",
             refreshToken = "refresh-secret-value",
@@ -26,12 +34,12 @@ class EncryptedAuthTokenStoreTest {
 
         store.save(tokens)
 
-        assertEquals(tokens, EncryptedAuthTokenStore(context).read())
+        assertEquals(tokens, EncryptedAuthTokenStore(context, keyProvider).read())
     }
 
     @Test
     fun clearRemovesStoredSession() {
-        val store = EncryptedAuthTokenStore(context)
+        val store = testStore()
         store.save(
             AuthSessionTokens(
                 accessToken = "access-secret-value",
@@ -49,7 +57,7 @@ class EncryptedAuthTokenStoreTest {
 
     @Test
     fun preferencesDoNotContainPlaintextTokens() {
-        val store = EncryptedAuthTokenStore(context)
+        val store = testStore()
         store.save(
             AuthSessionTokens(
                 accessToken = "access-secret-value",
@@ -62,13 +70,13 @@ class EncryptedAuthTokenStoreTest {
 
         val stored = context.getSharedPreferences("lmline_secure_session", Context.MODE_PRIVATE)
         val rawValues = stored.all.values.joinToString("|")
-        org.junit.Assert.assertFalse(rawValues.contains("access-secret-value"))
-        org.junit.Assert.assertFalse(rawValues.contains("refresh-secret-value"))
+        assertFalse(rawValues.contains("access-secret-value"))
+        assertFalse(rawValues.contains("refresh-secret-value"))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsBlankAccessToken() {
-        EncryptedAuthTokenStore(context).save(
+        testStore().save(
             AuthSessionTokens(
                 accessToken = " ",
                 refreshToken = "refresh-secret-value",
@@ -77,5 +85,13 @@ class EncryptedAuthTokenStoreTest {
                 refreshExpiresAt = "2027-01-28T12:00:00.000Z"
             )
         )
+    }
+
+    private class InMemoryTestKeyProvider : AuthEncryptionKeyProvider {
+        private val key: SecretKey = KeyGenerator.getInstance("AES").apply {
+            init(256, SecureRandom())
+        }.generateKey()
+
+        override fun getOrCreateKey(): SecretKey = key
     }
 }

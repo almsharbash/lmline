@@ -22,7 +22,17 @@ export async function buildServer({ pool, secret, logger = false } = {}) {
     if (!value?.startsWith('Bearer ')) return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Bearer token required' } });
     try {
       const { payload } = await jwtVerify(value.slice(7), new TextEncoder().encode(secret), { algorithms: ['HS256'], issuer: 'lmline-api', audience: 'lmline-android' });
-      if (typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub)) throw new Error('Invalid subject');
+      if (typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub) ||
+          typeof payload.sid !== 'string' || !UUID_RE.test(payload.sid)) {
+        throw new Error('Invalid token subject or session');
+      }
+      // Access tokens are bound to a server-side session. This makes logout
+      // and session revocation effective immediately, not only after token expiry.
+      const session = await pool.query(
+        'SELECT 1 FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()',
+        [payload.sid, payload.sub]
+      );
+      if (!session.rowCount) throw new Error('Session is no longer active');
       request.userId = payload.sub;
     } catch {
       return reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'Token is invalid or expired' } });

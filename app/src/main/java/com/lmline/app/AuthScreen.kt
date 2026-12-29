@@ -39,10 +39,24 @@ fun AuthScreen(onBack: () -> Unit) {
     var storedSession by remember { mutableStateOf(false) }
     var sessionActionBusy by remember { mutableStateOf(false) }
     var sessionNotice by remember { mutableStateOf<String?>(null) }
+    var restoredProfile by remember { mutableStateOf<AuthProfile?>(null) }
+    var profileLoading by remember { mutableStateOf(false) }
 
-    LaunchedEffect(context) {
-        storedSession = withContext(Dispatchers.IO) {
-            runCatching { EncryptedAuthTokenStore(context).read() != null }.getOrDefault(false)
+    LaunchedEffect(context, serverConfigured) {
+        val store = EncryptedAuthTokenStore(context)
+        val hasSession = withContext(Dispatchers.IO) {
+            runCatching { store.read() != null }.getOrDefault(false)
+        }
+        storedSession = hasSession
+        if (hasSession && serverConfigured) {
+            profileLoading = true
+            val profile = withContext(Dispatchers.IO) {
+                runCatching {
+                    AuthSessionManager(LmlineAuthApi(apiBaseUrl), store).currentProfile()
+                }.getOrNull()
+            }
+            restoredProfile = profile
+            profileLoading = false
         }
     }
 
@@ -67,12 +81,31 @@ fun AuthScreen(onBack: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = LMLinePalette.surfaceVariant)
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("توجد جلسة محفوظة على هذا الجهاز", fontWeight = FontWeight.Bold)
-                    Text(
-                        "رموز الجلسة محفوظة بصورة مشفّرة. لم نتحقق من صلاحيتها عبر الخادم بعد.",
-                        color = LMLinePalette.textSecondary,
-                        fontSize = 12.sp
-                    )
+                    Text("جلسة الحساب", fontWeight = FontWeight.Bold)
+                    when {
+                        profileLoading -> Text("جارٍ التحقق من الحساب...", color = LMLinePalette.textSecondary, fontSize = 12.sp)
+                        restoredProfile != null -> {
+                            val profile = restoredProfile!!
+                            Text(
+                                profile.displayName?.takeIf { it.isNotBlank() }
+                                    ?: profile.username?.let { "@$it" }
+                                    ?: "حساب Lmline",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            profile.username?.let { Text("@$it", color = LMLinePalette.textSecondary, fontSize = 12.sp) }
+                            Text("تم التحقق من الجلسة عبر الخادم.", color = LMLinePalette.primary, fontSize = 12.sp)
+                        }
+                        serverConfigured -> Text(
+                            "تعذر التحقق من الجلسة حالياً. قد تحتاج إلى تسجيل الدخول مجدداً.",
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                        else -> Text(
+                            "رموز الجلسة محفوظة بصورة مشفّرة. لم نتحقق من صلاحيتها عبر الخادم بعد.",
+                            color = LMLinePalette.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
                     sessionNotice?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(
@@ -82,14 +115,21 @@ fun AuthScreen(onBack: () -> Unit) {
                             sessionNotice = null
                             scope.launch {
                                 val cleared = withContext(Dispatchers.IO) {
-                                    runCatching {
+                                    if (serverConfigured) {
+                                        AuthSessionManager(
+                                            LmlineAuthApi(apiBaseUrl),
+                                            EncryptedAuthTokenStore(context)
+                                        ).logout()
+                                        true
+                                    } else {
                                         EncryptedAuthTokenStore(context).clear()
                                         true
-                                    }.getOrDefault(false)
+                                    }
                                 }
                                 sessionActionBusy = false
                                 if (cleared) {
                                     storedSession = false
+                                    restoredProfile = null
                                     message = null
                                     password = ""
                                 } else {
@@ -185,6 +225,7 @@ fun AuthScreen(onBack: () -> Unit) {
                                 val label = account.profile.displayName ?: account.profile.username.orEmpty()
                                 message = "تم تسجيل الدخول بنجاح. أهلاً " + label + "."
                                 storedSession = true
+                                restoredProfile = account.profile
                             }.onFailure { error ->
                                 success = false
                                 message = (error as? ApiException)?.message ?: "تعذر إكمال الطلب. تحقق من البيانات وحاول مجدداً."

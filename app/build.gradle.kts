@@ -13,6 +13,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "API_BASE_URL", "\"\")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -21,7 +22,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    buildFeatures {\n        compose = true\n        buildConfig = true\n    }\n    defaultConfig {\n        buildConfigField("String", "API_BASE_URL", "\"\"")\n    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

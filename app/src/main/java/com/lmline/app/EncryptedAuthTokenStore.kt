@@ -12,15 +12,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Stores the current Lmline session encrypted with an AES key held by Android
- * Keystore. The key is non-exportable; only the IV and ciphertext are written
- * to private app preferences.
+ * Stores the current Lmline session encrypted with AES-GCM. Production keys
+ * are non-exportable and held by Android Keystore.
  *
  * Access this class from a background dispatcher. Never log token values or
- * encrypted payloads. Clearing a session removes its ciphertext; it does not
- * revoke the server session, so call the logout endpoint separately when online.
+ * encrypted payloads. Clearing a session does not revoke the server session.
  */
-class EncryptedAuthTokenStore(context: Context) {
+class EncryptedAuthTokenStore internal constructor(
+    context: Context,
+    private val keyProvider: AuthEncryptionKeyProvider
+) {
+    constructor(context: Context) : this(context, AndroidKeystoreAuthEncryptionKeyProvider())
+
     private val preferences = context.applicationContext.getSharedPreferences(
         PREFERENCES_NAME,
         Context.MODE_PRIVATE
@@ -42,7 +45,7 @@ class EncryptedAuthTokenStore(context: Context) {
             .toByteArray(Charsets.UTF_8)
 
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.init(Cipher.ENCRYPT_MODE, keyProvider.getOrCreateKey())
         val ciphertext = cipher.doFinal(payload)
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val encrypted = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
@@ -64,7 +67,11 @@ class EncryptedAuthTokenStore(context: Context) {
             val iv = Base64.decode(ivValue, Base64.NO_WRAP)
             val ciphertext = Base64.decode(ciphertextValue, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                keyProvider.getOrCreateKey(),
+                GCMParameterSpec(GCM_TAG_BITS, iv)
+            )
             val json = JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
             return AuthSessionTokens(
                 accessToken = json.getString("accessToken"),
@@ -91,11 +98,29 @@ class EncryptedAuthTokenStore(context: Context) {
         ) { "Unable to clear stored authentication session" }
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private companion object {
+        const val PREFERENCES_NAME = "lmline_secure_session"
+        const val KEY_IV = "iv"
+        const val KEY_CIPHERTEXT = "ciphertext"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val GCM_TAG_BITS = 128
+    }
+}
+
+/** Supplies the encryption key; production uses Android Keystore. */
+internal fun interface AuthEncryptionKeyProvider {
+    fun getOrCreateKey(): SecretKey
+}
+
+private class AndroidKeystoreAuthEncryptionKeyProvider : AuthEncryptionKeyProvider {
+    override fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
 
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE
+        )
         generator.init(
             KeyGenParameterSpec.Builder(
                 KEY_ALIAS,
@@ -111,12 +136,7 @@ class EncryptedAuthTokenStore(context: Context) {
     }
 
     private companion object {
-        const val PREFERENCES_NAME = "lmline_secure_session"
-        const val KEY_ALIAS = "lmline_auth_session_aes_v1"
-        const val KEY_IV = "iv"
-        const val KEY_CIPHERTEXT = "ciphertext"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val GCM_TAG_BITS = 128
+        const val KEY_ALIAS = "lmline_auth_session_aes_v1"
     }
 }

@@ -119,8 +119,9 @@ class AuthSessionManagerTest {
         assertEquals("new-refresh", manager.currentTokens()?.refreshToken)
         assertEquals("/api/v1/me", server.takeRequest().path)
         assertEquals("/api/v1/auth/refresh", server.takeRequest().path)
-        assertEquals("/api/v1/me", server.takeRequest().path)
-        assertEquals("Bearer new-access", server.takeRequest().getHeader("Authorization"))
+        val retry = server.takeRequest()
+        assertEquals("/api/v1/me", retry.path)
+        assertEquals("Bearer new-access", retry.getHeader("Authorization"))
     }
 
     @Test

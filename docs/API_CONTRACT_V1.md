@@ -1,28 +1,32 @@
 # LM Line API contract (v1)
 
-Status: evolving contract. Implemented endpoints are identified below; this API is not yet deployed for public use. The Android demo must not call it until a trusted identity provider and backend deployment are configured.
+Status: evolving contract. Implemented endpoints are identified below; this API is not yet deployed for public use. The Android demo must not call it until a trusted production deployment is configured.
 
 ## Protocol and conventions
 - Base path: `/api/v1`; HTTPS only outside local development.
 - JSON UTF-8. Timestamps are RFC 3339 UTC. IDs are opaque UUIDs.
 - Authenticated requests use `Authorization: Bearer <access-token>`.
-- Current backend validates HS256 access tokens issued by a trusted upstream identity provider. The signing secret must never be embedded in Android.
-- Future access tokens must be short-lived; refresh tokens must be rotated and revocable per device.
-- Future mutating requests should accept an `Idempotency-Key` or an equivalent client-generated idempotency identifier.
+- The backend issues HS256 access tokens using `JWT_SECRET`, which must be stored only in the server environment and must never be embedded in Android.
+- Access tokens are short-lived (15 minutes); refresh tokens are random, stored hashed, rotated on refresh and revocable per device session.
+- Mutating message requests use a client-generated UUID (`clientMessageId`) to make retries idempotent.
 - Errors use `{ "error": { "code": "...", "message": "..." } }` in the current backend; request IDs and standardized error metadata remain planned.
 - Cursor pagination remains planned; current conversation/message list limits are bounded but not cursor-based.
 
 ## Authentication
 | Method | Endpoint | Status | Purpose |
 |---|---|---|---|
+| POST | `/auth/register` | Implemented | Create an account using email, a user-chosen username, password and display name. |
+| POST | `/auth/login` | Implemented | Authenticate using email or username plus password. |
+| POST | `/auth/refresh` | Implemented | Rotate the refresh token and issue a new access token for the same device session. |
+| POST | `/auth/logout` | Implemented | Revoke the session associated with the supplied refresh token; access tokens for that session are rejected immediately. |
 | POST | `/auth/otp/request` | Planned | Request a phone verification code with rate limits and abuse checks. |
 | POST | `/auth/otp/verify` | Planned | Verify code and create a device session. |
-| POST | `/auth/token/refresh` | Planned | Rotate refresh token and issue a new access token. |
-| POST | `/auth/logout` | Planned | Revoke the current device session. |
 | GET | `/sessions` | Planned | List active sessions for the account. |
 | DELETE | `/sessions/{sessionId}` | Planned | Revoke a selected session. |
+| POST | `/auth/recovery/request` | Planned | Begin account recovery through a verified email channel. |
+| POST | `/auth/recovery/complete` | Planned | Complete account recovery and revoke affected sessions. |
 
-Phone verification is intentionally deferred. The current backend does not provide public registration, account recovery, refresh-token rotation or session management. OTP responses must not reveal whether an arbitrary phone number already has an account. Verification attempts and requests must be throttled.
+Email/username and password authentication is implemented in the backend. Phone verification and account recovery are not implemented. Registration requires a valid email, a username of 3-24 letters/numbers/underscores, and a password of 10-128 characters. The backend does not yet implement production-grade abuse controls, email verification, password reset, or rate limiting; these are required before public launch.
 
 ## Profile and contacts
 | Method | Endpoint | Status | Purpose |
@@ -67,9 +71,9 @@ Authenticated WebSocket: `/api/v1/realtime`. The current server sends `message.c
 Uploads must enforce size/type limits, authorization, malware scanning where practical, and expiring URLs. Media encryption and key distribution must be designed with E2EE before claiming that media is end-to-end encrypted.
 
 ## Security and operational requirements
-- Validate access tokens, ownership, membership, and role permissions server-side.
-- Rate-limit OTP, login, discovery, message, upload and report endpoints.
-- Never log OTPs, bearer/refresh tokens, plaintext message content, private keys or raw contact books.
+- Validate access tokens, active server-side session state, ownership, membership, and role permissions on every authenticated request.
+- Rate-limit registration, login, refresh, discovery, message, upload and report endpoints.
+- Never log passwords, OTPs, bearer/refresh tokens, plaintext message content, private keys or raw contact books.
 - Store refresh tokens hashed; revoke on logout, rotation reuse, password/account recovery events and user-requested session revocation.
 - Use database migrations, backups with restore drills, health/readiness endpoints and structured request IDs.
 - E2EE is a separate security milestone. Use a reviewed protocol/library with multi-device identity, prekey, rotation, revocation and recovery design; do not treat TLS as E2EE.
